@@ -1,0 +1,6 @@
+# Waveshare ESP32-S3-Zero (ESP32-S3FH4R2): generic S3 board, default partitions (keeps OTA).
+# USB Mode stays on Hardware CDC so TinyUSB does not start (the sketch runs the ESP-IDF USB host
+# stack on the port), and USB CDC On Boot is off so Serial is UART0.
+# Tested with esp32:esp32 4.0.0, home-assistant-integration 2.1.0.
+default_fqbn: esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default,FlashSize=4M,PartitionScheme=default
+default_port: /dev/cu.usbmodem1101

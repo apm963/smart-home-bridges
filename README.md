@@ -7,6 +7,7 @@ Small, self-contained microcontroller projects. Each project lives in its own fo
 | Folder | Board | What it does |
 |---|---|---|
 | [`ha_mouse/`](ha_mouse/) | Waveshare ESP32-S3-Zero | Bluetooth LE mouse controlled from Home Assistant over MQTT |
+| [`steelseries_mousepad_harness/`](steelseries_mousepad_harness/) | Waveshare ESP32-S3-Zero | USB host for a SteelSeries QcK Prism mousepad, exposing its LED zones to Home Assistant over MQTT |
 
 ## Tooling
 
