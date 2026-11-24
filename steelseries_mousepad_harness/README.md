@@ -11,9 +11,10 @@ Puts the LEDs of a SteelSeries QcK Prism Cloth mousepad (the two-zone one) under
 | Entity | Type | Behaviour |
 |---|---|---|
 | Bottom, Top | light | On/off, brightness and RGB colour for the lower and upper half of the pad (protocol zones 0 and 1). Retained, so the last state is restored after a reboot |
+| Master | light | On/off for the whole pad. A zone is lit only when both it and Master are on; turning Master off leaves the zones' own states untouched. On by default. Retained |
 | Effect | select | `Solid` (no effect), `Color Cycle`, `Breathe`, `Color Swap` or `Palette Cycle`. Retained |
 | Effect Speed | number | 1 to 100; one cycle of the effect takes 60 s / speed, so 10 is 6 s. Retained |
-| Transition Time | number | 0 to 5000 ms, default 750. How long a zone takes to fade when it is turned on or off or its brightness changes; 0 is instant. Retained |
+| Transition Time | number | 0 to 5000 ms, default 750. How long a zone takes to fade when it (or Master) is turned on or off or its brightness changes; 0 is instant. Retained |
 | Mousepad Connected | binary sensor | Whether the mousepad is enumerated on the USB port |
 
 Fades apply per zone and work under any effect. Colour changes are instant, and so is the restore of the retained state in the first 2 s after MQTT connects, so a reboot does not fade in. Home Assistant shows the new state at once; only the pad fades.

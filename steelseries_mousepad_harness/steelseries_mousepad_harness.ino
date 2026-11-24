@@ -24,6 +24,7 @@ HALight lights[QCK_ZONES] = {
   HALight("zone1", HALight::BrightnessFeature | HALight::RGBFeature),
   HALight("zone2", HALight::BrightnessFeature | HALight::RGBFeature),
 };
+HALight master("master");  // on/off only
 HASelect selEffect("effect");
 HANumber numSpeed("effect_speed", HANumber::PrecisionP0);
 HANumber numTransition("transition_time", HANumber::PrecisionP0);
@@ -39,6 +40,7 @@ struct Zone {
   uint32_t fadeStart = 0;
 };
 Zone zones[QCK_ZONES];
+bool masterOn = true;  // gates both zones: a zone is lit only if it and the master are on
 
 #define RESTORE_WINDOW_MS 2000  // after MQTT connects, retained commands restore the state: no fades
 uint16_t transitionMs = 750;    // on/off and brightness fade time, 0 = instant
@@ -126,9 +128,9 @@ void paletteColor(const uint8_t palette[PALETTE_MAX][3], int count, float positi
   for (int c = 0; c < 3; c++) out[c] = (uint8_t)(palette[from][c] + (palette[to][c] - palette[from][c]) * t + 0.5f);
 }
 
-// Output level (0 to 1) a zone is at right now: its on/off and brightness, or part-way there during a fade
+// Output level (0 to 1) a zone is at right now: its on/off (and the master's) and brightness, or part-way there during a fade
 float zoneLevel(int i) {
-  float target = zones[i].on ? zones[i].brightness / 255.0f : 0;
+  float target = masterOn && zones[i].on ? zones[i].brightness / 255.0f : 0;
   if (!zones[i].fading) return target;
   uint32_t elapsed = millis() - zones[i].fadeStart;
   if (elapsed >= transitionMs) {
@@ -138,7 +140,7 @@ float zoneLevel(int i) {
   return zones[i].fadeFrom + (target - zones[i].fadeFrom) * elapsed / transitionMs;
 }
 
-// Call just before changing a zone's on/off or brightness: the change then fades in from the current level
+// Call just before changing a zone's on/off or brightness (or the master): the change then fades in from the current level
 void startFade(int i) {
   bool restoring = !mqttSeen || millis() - mqttConnectedAt < RESTORE_WINDOW_MS;
   zones[i].fadeFrom = zoneLevel(i);
@@ -170,6 +172,13 @@ void onState(bool state, HALight* sender) {
   startFade(sender - lights);
   zones[sender - lights].on = state;
   sender->setState(state);  // confirm state back to HA
+  pushColors();
+}
+
+void onMaster(bool state, HALight* sender) {
+  for (int i = 0; i < QCK_ZONES; i++) startFade(i);
+  masterOn = state;
+  sender->setState(state);
   pushColors();
 }
 
@@ -231,12 +240,18 @@ void setup() {
   device.setName("QcK Prism");
   device.setManufacturer("SteelSeries");
   device.setModel("QcK Prism Cloth");
-  device.setSoftwareVersion("0.4.0");
+  device.setSoftwareVersion("0.5.0");
   device.enableSharedAvailability();
   device.enableLastWill();  // HA marks entities unavailable if the board drops
 
   setupLight(lights[0], "Bottom");  // lower half of the pad
   setupLight(lights[1], "Top");     // upper half
+
+  master.setName("Master");
+  master.setIcon("mdi:mouse-variant");
+  master.setRetain(true);
+  master.setCurrentState(masterOn);
+  master.onStateCommand(onMaster);
 
   selEffect.setName("Effect");
   selEffect.setIcon("mdi:animation-play");
