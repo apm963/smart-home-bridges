@@ -36,9 +36,11 @@ struct Zone {
 Zone zones[QCK_ZONES];
 
 // Effects; order matches the select's options
-enum Effect { EffectNone, EffectCycle, EffectBreathe, EffectCount };
-#define EFFECT_OPTIONS "Solid;Color Cycle;Breathe"  // not "None": HA reads that MQTT payload as an unknown state
-#define EFFECT_FRAME_MS 33  // 30 FPS cap
+enum Effect { EffectNone, EffectCycle, EffectBreathe, EffectSwap, EffectPalette, EffectCount };
+#define EFFECT_OPTIONS "Solid;Color Cycle;Breathe;Color Swap;Palette Cycle"  // not "None": HA reads that MQTT payload as an unknown state
+#define EFFECT_FRAME_MS 33     // 30 FPS cap
+#define PALETTE_MAX 4
+#define PALETTE_HUE_SHIFT (30 / 360.0f)  // how far Palette Cycle's extra colours sit from the chosen ones
 
 int8_t effect = EffectNone;
 uint8_t effectSpeed = 10;  // 1-100: one cycle takes 60 s / speed
@@ -58,9 +60,68 @@ void hueToRgb(float hue, uint8_t out[3]) {
   }
 }
 
+// Position of a colour on the hue wheel (0 to 1), or -1 for greys, which have no hue
+float hueOf(const uint8_t in[3]) {
+  uint8_t hi = max(in[0], max(in[1], in[2]));
+  uint8_t lo = min(in[0], min(in[1], in[2]));
+  if (hi == lo) return -1;
+  float span = hi - lo, hue;
+  if (hi == in[0]) hue = (in[1] - in[2]) / span;
+  else if (hi == in[1]) hue = (in[2] - in[0]) / span + 2;
+  else hue = (in[0] - in[1]) / span + 4;
+  hue /= 6;
+  return hue - floorf(hue);
+}
+
+// The same colour moved around the hue wheel by `turns` (1 = full circle); greys come back unchanged
+void shiftHue(const uint8_t in[3], float turns, uint8_t out[3]) {
+  float hue = hueOf(in);
+  if (hue < 0) {
+    memcpy(out, in, 3);
+    return;
+  }
+  // Same saturation and value at the new hue: squeeze the pure hue into the lo..hi range
+  uint8_t hi = max(in[0], max(in[1], in[2]));
+  uint8_t lo = min(in[0], min(in[1], in[2]));
+  uint8_t pure[3];
+  hue += turns;
+  hueToRgb(hue - floorf(hue), pure);
+  for (int c = 0; c < 3; c++) out[c] = lo + (uint8_t)(pure[c] * (hi - lo) / 255.0f + 0.5f);
+}
+
+// The colours the palette effects move through, built from the two lights' colours. Returns the count.
+int buildPalette(uint8_t palette[PALETTE_MAX][3]) {
+  for (int i = 0; i < QCK_ZONES; i++) {
+    palette[i][0] = zones[i].color.red;
+    palette[i][1] = zones[i].color.green;
+    palette[i][2] = zones[i].color.blue;
+  }
+  if (effect != EffectPalette) return 2;
+  // Each extra colour is a neighbour of one chosen colour, on the side facing away from the other,
+  // so the palette widens the chosen range instead of filling the gap between the two
+  float gap = hueOf(palette[1]) - hueOf(palette[0]);
+  gap -= roundf(gap);  // shortest way round the wheel from bottom to top, -0.5 to 0.5
+  float away = gap < 0 ? PALETTE_HUE_SHIFT : -PALETTE_HUE_SHIFT;
+  shiftHue(palette[0], away, palette[2]);
+  shiftHue(palette[1], -away, palette[3]);
+  return 4;
+}
+
+// Colour at `position` along the palette loop (1 = one colour further), cross-fading between neighbours
+void paletteColor(const uint8_t palette[PALETTE_MAX][3], int count, float position, uint8_t out[3]) {
+  int from = (int)position % count;
+  int to = (from + 1) % count;
+  float t = position - floorf(position);
+  t = t * t * (3 - 2 * t);  // ease in and out, so each colour lingers a little
+  for (int c = 0; c < 3; c++) out[c] = (uint8_t)(palette[from][c] + (palette[to][c] - palette[from][c]) * t + 0.5f);
+}
+
 // Hand the current frame to the pad; brightness, on/off and the effect are folded into the colour.
 // The pad driver drops frames that match what is already showing.
 void pushColors() {
+  uint8_t palette[PALETTE_MAX][3];
+  int paletteSize = (effect == EffectSwap || effect == EffectPalette) ? buildPalette(palette) : 0;
+
   uint8_t rgb[QCK_ZONES][3] = {};
   for (int i = 0; i < QCK_ZONES; i++) {
     if (!zones[i].on) continue;
@@ -68,6 +129,7 @@ void pushColors() {
     float level = zones[i].brightness / 255.0f;
     if (effect == EffectCycle) hueToRgb(effectPhase, color);                       // replaces the zone's colour
     else if (effect == EffectBreathe) level *= (1 - cosf(effectPhase * TWO_PI)) / 2;  // fades the zone's colour out and in
+    else if (paletteSize) paletteColor(palette, paletteSize, effectPhase * paletteSize + i, color);  // each zone one colour ahead of the last
     for (int c = 0; c < 3; c++) rgb[i][c] = (uint8_t)(color[c] * level + 0.5f);
   }
   Pad.setColors(rgb);
@@ -131,7 +193,7 @@ void setup() {
   device.setName("QcK Prism");
   device.setManufacturer("SteelSeries");
   device.setModel("QcK Prism Cloth");
-  device.setSoftwareVersion("0.2.0");
+  device.setSoftwareVersion("0.3.0");
   device.enableSharedAvailability();
   device.enableLastWill();  // HA marks entities unavailable if the board drops
 

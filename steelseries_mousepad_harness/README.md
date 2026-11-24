@@ -11,7 +11,7 @@ Puts the LEDs of a SteelSeries QcK Prism Cloth mousepad (the two-zone one) under
 | Entity | Type | Behaviour |
 |---|---|---|
 | Bottom, Top | light | On/off, brightness and RGB colour for the lower and upper half of the pad (protocol zones 0 and 1). Retained, so the last state is restored after a reboot |
-| Effect | select | `Solid` (no effect), `Color Cycle` or `Breathe`. Retained |
+| Effect | select | `Solid` (no effect), `Color Cycle`, `Breathe`, `Color Swap` or `Palette Cycle`. Retained |
 | Effect Speed | number | 1 to 100; one cycle of the effect takes 60 s / speed, so 10 is 6 s. Retained |
 | Mousepad Connected | binary sensor | Whether the mousepad is enumerated on the USB port |
 
@@ -21,6 +21,10 @@ Effects are animated by the board, not by the pad, and apply to whichever zones 
 
 - **Color Cycle** rotates both zones through the hue wheel together. It keeps each light's brightness and ignores its colour.
 - **Breathe** fades each light's own colour out and back in.
+- **Color Swap** cross-fades each zone between the two lights' colours, half a cycle apart, so the colours trade places.
+- **Palette Cycle** does the same around a loop of four colours: the two lights' colours plus a neighbour of each, 30° further round the hue wheel on the side facing away from the other colour. A white or grey light has no hue, so its neighbour is the same colour.
+
+The last two take colours from both lights even when one is off, and each zone keeps its own brightness.
 
 Frames are produced at up to 30 per second, and one is only sent to the pad when its colours differ from what the pad is showing, so a static state causes no USB traffic. While colours are changing the log prints one summary line every 10 s.
 
