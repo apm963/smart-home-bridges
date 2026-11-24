@@ -67,12 +67,13 @@ public:
     return _ready;
   }
 
-  // Safe from any task. Colours are sent by the USB task, and again whenever the pad reconnects.
+  // Safe from any task. Colours are sent by the USB task, only when they differ from what the pad
+  // already shows, and again whenever the pad reconnects.
   void setColors(const uint8_t rgb[QCK_ZONES][3]) {
     portENTER_CRITICAL(&_mux);
     memcpy(_wanted, rgb, sizeof(_wanted));
-    _dirty = true;
     portEXIT_CRITICAL(&_mux);
+    if (_client) usb_host_client_unblock(_client);  // wake the USB task now rather than at its next poll
   }
 
 private:
@@ -87,7 +88,10 @@ private:
   volatile bool _gone = false;
   portMUX_TYPE _mux = portMUX_INITIALIZER_UNLOCKED;
   uint8_t _wanted[QCK_ZONES][3] = {};
-  bool _dirty = false;
+  uint8_t _shown[QCK_ZONES][3] = {};  // last colours sent to the pad
+  bool _resend = false;               // send even if unchanged (fresh connection)
+  uint32_t _updates = 0;              // colour updates since the last log line
+  uint32_t _lastStats = 0;
 
   static bool enumFilter(const usb_device_desc_t* desc, uint8_t* bConfigurationValue) {
     (void)desc;
@@ -137,13 +141,21 @@ private:
 
     uint8_t rgb[QCK_ZONES][3];
     portENTER_CRITICAL(&_mux);
-    bool dirty = _dirty;
-    _dirty = false;
     memcpy(rgb, _wanted, sizeof(rgb));
     portEXIT_CRITICAL(&_mux);
-    if (!dirty) return;
-    bool ok = sendColors(rgb);
-    logf("USB: colours %02X%02X%02X %02X%02X%02X %s\n", rgb[0][0], rgb[0][1], rgb[0][2], rgb[1][0], rgb[1][1], rgb[1][2], ok ? "sent" : "FAILED");
+    if (_resend || memcmp(rgb, _shown, sizeof(rgb)) != 0) {
+      _resend = false;
+      memcpy(_shown, rgb, sizeof(_shown));  // a failed update is not retried
+      if (sendColors(rgb)) _updates++;
+      else logf("USB: colour update failed\n");
+    }
+
+    // One summary line per 10 s of activity instead of one per update
+    if (millis() - _lastStats >= 10000) {
+      if (_updates) logf("USB: %u colour update(s), now %02X%02X%02X %02X%02X%02X\n", _updates, rgb[0][0], rgb[0][1], rgb[0][2], rgb[1][0], rgb[1][1], rgb[1][2]);
+      _updates = 0;
+      _lastStats = millis();
+    }
   }
 
   // ---------- Device open / close ----------
@@ -208,9 +220,7 @@ private:
     out[2] = 0xFF;
     ok = sendOutput(out) && ok;
     if (!ok) logf("USB: init sequence failed\n");
-    portENTER_CRITICAL(&_mux);
-    _dirty = true;  // push the current colours to the freshly connected pad
-    portEXIT_CRITICAL(&_mux);
+    _resend = true;  // push the current colours to the freshly connected pad
   }
 
   void closeDevice() {

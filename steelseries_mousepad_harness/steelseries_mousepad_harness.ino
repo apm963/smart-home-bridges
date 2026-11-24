@@ -24,6 +24,8 @@ HALight lights[QCK_ZONES] = {
   HALight("zone1", HALight::BrightnessFeature | HALight::RGBFeature),
   HALight("zone2", HALight::BrightnessFeature | HALight::RGBFeature),
 };
+HASelect selEffect("effect");
+HANumber numSpeed("effect_speed", HANumber::PrecisionP0);
 HABinarySensor padConnected("pad_connected");
 
 struct Zone {
@@ -33,14 +35,40 @@ struct Zone {
 };
 Zone zones[QCK_ZONES];
 
-// Hand the current zone states to the pad; brightness and on/off are folded into the colour
+// Effects; order matches the select's options
+enum Effect { EffectNone, EffectCycle, EffectBreathe, EffectCount };
+#define EFFECT_OPTIONS "Solid;Color Cycle;Breathe"  // not "None": HA reads that MQTT payload as an unknown state
+#define EFFECT_FRAME_MS 33  // 30 FPS cap
+
+int8_t effect = EffectNone;
+uint8_t effectSpeed = 10;  // 1-100: one cycle takes 60 s / speed
+float effectPhase = 0;     // position in the cycle, 0 to 1
+
+// Fully saturated colour for a position on the hue wheel (0 to 1)
+void hueToRgb(float hue, uint8_t out[3]) {
+  int h = (int)(hue * 1530) % 1530;  // six 255-step ramps
+  int ramp = h % 255;
+  switch (h / 255) {
+    case 0:  out[0] = 255;        out[1] = ramp;       out[2] = 0;          break;
+    case 1:  out[0] = 255 - ramp; out[1] = 255;        out[2] = 0;          break;
+    case 2:  out[0] = 0;          out[1] = 255;        out[2] = ramp;       break;
+    case 3:  out[0] = 0;          out[1] = 255 - ramp; out[2] = 255;        break;
+    case 4:  out[0] = ramp;       out[1] = 0;          out[2] = 255;        break;
+    default: out[0] = 255;        out[1] = 0;          out[2] = 255 - ramp; break;
+  }
+}
+
+// Hand the current frame to the pad; brightness, on/off and the effect are folded into the colour.
+// The pad driver drops frames that match what is already showing.
 void pushColors() {
   uint8_t rgb[QCK_ZONES][3] = {};
   for (int i = 0; i < QCK_ZONES; i++) {
     if (!zones[i].on) continue;
-    rgb[i][0] = zones[i].color.red * zones[i].brightness / 255;
-    rgb[i][1] = zones[i].color.green * zones[i].brightness / 255;
-    rgb[i][2] = zones[i].color.blue * zones[i].brightness / 255;
+    uint8_t color[3] = { zones[i].color.red, zones[i].color.green, zones[i].color.blue };
+    float level = zones[i].brightness / 255.0f;
+    if (effect == EffectCycle) hueToRgb(effectPhase, color);                       // replaces the zone's colour
+    else if (effect == EffectBreathe) level *= (1 - cosf(effectPhase * TWO_PI)) / 2;  // fades the zone's colour out and in
+    for (int c = 0; c < 3; c++) rgb[i][c] = (uint8_t)(color[c] * level + 0.5f);
   }
   Pad.setColors(rgb);
 }
@@ -62,6 +90,20 @@ void onColor(HALight::RGBColor color, HALight* sender) {
   zones[sender - lights].color = color;
   sender->setRGBColor(color);
   pushColors();
+}
+
+void onEffect(int8_t index, HASelect* sender) {
+  if (index < 0 || index >= EffectCount) return;
+  effect = index;
+  effectPhase = 0;
+  sender->setState(index);
+  pushColors();
+}
+
+void onSpeed(HANumeric value, HANumber* sender) {
+  if (!value.isSet()) return;
+  effectSpeed = constrain(value.toInt32(), 1, 100);
+  sender->setState(value);
 }
 
 void setupLight(HALight& light, const char* name) {
@@ -89,12 +131,28 @@ void setup() {
   device.setName("QcK Prism");
   device.setManufacturer("SteelSeries");
   device.setModel("QcK Prism Cloth");
-  device.setSoftwareVersion("0.1.0");
+  device.setSoftwareVersion("0.2.0");
   device.enableSharedAvailability();
   device.enableLastWill();  // HA marks entities unavailable if the board drops
 
   setupLight(lights[0], "Bottom");  // lower half of the pad
   setupLight(lights[1], "Top");     // upper half
+
+  selEffect.setName("Effect");
+  selEffect.setIcon("mdi:animation-play");
+  selEffect.setOptions(EFFECT_OPTIONS);
+  selEffect.setCurrentState(effect);
+  selEffect.setRetain(true);
+  selEffect.onCommand(onEffect);
+
+  numSpeed.setName("Effect Speed");
+  numSpeed.setIcon("mdi:speedometer");
+  numSpeed.setMin(1);
+  numSpeed.setMax(100);
+  numSpeed.setStep(1);
+  numSpeed.setCurrentState(effectSpeed);
+  numSpeed.setRetain(true);
+  numSpeed.onCommand(onSpeed);
 
   padConnected.setName("Mousepad Connected");
   padConnected.setDeviceClass("connectivity");
@@ -137,5 +195,16 @@ void loop() {
   if (now != lastPad) {
     lastPad = now;
     padConnected.setState(now);
+  }
+
+  // Advance the running effect
+  static uint32_t lastFrame = 0;
+  uint32_t elapsed = millis() - lastFrame;
+  if (effect != EffectNone && elapsed >= EFFECT_FRAME_MS) {
+    lastFrame += elapsed;
+    if (elapsed > 1000) elapsed = 0;  // first frame, or the loop was stalled: do not jump ahead
+    effectPhase += elapsed * effectSpeed / 60000.0f;
+    effectPhase -= floorf(effectPhase);
+    pushColors();
   }
 }

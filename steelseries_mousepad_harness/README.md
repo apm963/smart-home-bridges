@@ -11,9 +11,18 @@ Puts the LEDs of a SteelSeries QcK Prism Cloth mousepad (the two-zone one) under
 | Entity | Type | Behaviour |
 |---|---|---|
 | Bottom, Top | light | On/off, brightness and RGB colour for the lower and upper half of the pad (protocol zones 0 and 1). Retained, so the last state is restored after a reboot |
+| Effect | select | `Solid` (no effect), `Color Cycle` or `Breathe`. Retained |
+| Effect Speed | number | 1 to 100; one cycle of the effect takes 60 s / speed, so 10 is 6 s. Retained |
 | Mousepad Connected | binary sensor | Whether the mousepad is enumerated on the USB port |
 
 Both zones start off until Home Assistant says otherwise. The state is sent again whenever the mousepad is plugged back in. At power-up the pad shows its built-in rainbow for a moment, until the board has joined Wi-Fi and enumerated it. Brightness is applied by scaling the colour; the pad's own brightness setting is left at full.
+
+Effects are animated by the board, not by the pad, and apply to whichever zones are on:
+
+- **Color Cycle** rotates both zones through the hue wheel together. It keeps each light's brightness and ignores its colour.
+- **Breathe** fades each light's own colour out and back in.
+
+Frames are produced at up to 30 per second, and one is only sent to the pad when its colours differ from what the pad is showing, so a static state causes no USB traffic. While colours are changing the log prints one summary line every 10 s.
 
 ## Hardware
 
@@ -79,6 +88,7 @@ On connect the sketch sends what the official app sends when it starts: `0D`, `1
 ## Notes
 
 - **Any SteelSeries device is accepted**, not a fixed product ID, because the pad sizes have different IDs. The log prints the ID it found.
+- **`0D` is required after every colour change** except the first one after the opening sequence; without it the pad accepts the colours but does not show them. It does not look like a flash write: it completes in about 0.2 ms, the same as other reports and also when sent twice in a row, and the pad never restores applied colours after a power cycle. A colour update plus `0D` takes about 1.1 ms.
 - **Wi-Fi is required at boot.** `setup()` waits for Wi-Fi indefinitely, and the USB host only starts after it.
 - **The USB stack is the ESP-IDF USB Host Library**, not TinyUSB, hence `USBMode=hwcdc`. The core is built with the enumeration filter enabled, so `usb_host_install()` needs a filter callback or no device ever enumerates.
 - **The telnet log and OTA are unauthenticated** unless `OTA_PASS` is set (which covers OTA only).
