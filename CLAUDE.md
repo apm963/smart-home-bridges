@@ -37,3 +37,16 @@ arduino-cli board list             # find the port
 - The core releases BLE controller memory at boot unless something includes `esp32-hal-alloc-ble-mem.h`. Without it, third-party BLE libraries crash in `esp_bt_controller_init()`.
 - NimBLE-Arduino 2.5.2 needs `ha_mouse/patches/NimBLE-Arduino-2.5.2-periodic-sync.patch` to compile.
 - Wi-Fi and BLE share one radio; keep Wi-Fi modem sleep on.
+
+## USB host gotchas (found in `steelseries_mousepad_harness`)
+
+- For the ESP-IDF USB Host Library (`usb/usb_host.h`) use `USBMode=hwcdc,CDCOnBoot=default`, so TinyUSB does not start and `Serial` is UART0.
+- The core is built with `CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK`, so `usb_host_config_t::enum_filter_cb` must be set. With it left NULL every device is rejected silently and the bus looks dead.
+- Once the sketch runs, the USB port is a host port: no USB serial, no auto-reset for flashing. Build OTA and a network log in from the first flash (see `NetLog.h`); to flash over USB again, hold BOOT and tap RESET.
+- OTA with arduino-cli: `arduino-cli compile --upload -p <ip> --protocol network --upload-field password=<pass> .`. The password field is required even when empty.
+- Read the telnet log with `nc -4 <host> 23`; without `-4`, macOS `nc` hangs on a `.local` name.
+
+## Home Assistant gotchas
+
+- An MQTT state payload of `None` is read by Home Assistant as "unknown", so never name a select option `None`.
+- ArduinoHA 2.1.0 has no light effect list, no `transition` and no suggested area: expose effects and fade time as separate select/number entities, and set areas in Home Assistant.
