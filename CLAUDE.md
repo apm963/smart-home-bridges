@@ -1,0 +1,39 @@
+# microcontroller-misc
+
+A collection of independent microcontroller mini projects, one per top-level folder. See `README.md` for the project index and each project's own `README.md` for its details.
+
+## Layout conventions
+
+- One folder per project. For Arduino sketches the folder name must match the `.ino` name (`ha_mouse/ha_mouse.ino`).
+- Each project carries its own `README.md`, `sketch.yaml`, and `secrets.example.h`. Nothing is shared between projects.
+- When adding a project, add a row to the table in the root `README.md`.
+- Credentials live in a gitignored `secrets.h`. Never read it into context, print it, or commit it; edit `secrets.example.h` when the set of keys changes and ask the user to update `secrets.h`.
+
+## Building and flashing
+
+Run from inside the project folder; `sketch.yaml` supplies the FQBN and port.
+
+```sh
+arduino-cli compile .              # build only
+arduino-cli compile --upload .     # build and flash
+arduino-cli board list             # find the port
+```
+
+- `arduino-cli monitor` is interactive. To capture serial non-interactively, read the port with a timeout: `stty -f $PORT 115200 raw; timeout 30 cat $PORT`.
+- Boards with native USB re-enumerate on reset, and early boot output is lost if the reader attaches late. To see a boot from the start, reset with esptool (`--after hard-reset chip-id`) and open the port as soon as it reappears.
+- Decode crash backtraces with `xtensa-esp-elf-addr2line -pfiaC -e <elf> <addresses>`; the ELF is under `~/Library/Caches/arduino/sketches/`.
+
+## Working rules
+
+- **Confirm the actual chip before trusting the stated board.** esptool reports the chip type on upload; a mismatch with the FQBN means the wrong board, not a flaky upload.
+- **Verify APIs against the installed versions.** Take board option keys from `arduino-cli board details -b <fqbn>` and library signatures from the headers in `~/Documents/Arduino/libraries` and `~/Library/Arduino15/packages`. Do not rely on memory; the esp32 core 4.x changed a lot.
+- **A clean compile is not a working build.** Flash and read the serial log before calling something done, and say plainly which behaviours were observed on hardware and which were not.
+- **Library patches** go in the project's `patches/` folder as a diff, with the apply command in the project README. The installed library is global, so tell the user when one is applied.
+- Keep changes minimal and match the existing sketch style (2-space indent, short section comments).
+
+## esp32 core 4.x gotchas (found in `ha_mouse`)
+
+- BLE on the C3 and S3 runs on NimBLE with extended advertising enabled, so NimBLE-Arduino exposes `NimBLEExtAdvertising` and not `NimBLEAdvertising` or `advertiseOnDisconnect()`.
+- The core releases BLE controller memory at boot unless something includes `esp32-hal-alloc-ble-mem.h`. Without it, third-party BLE libraries crash in `esp_bt_controller_init()`.
+- NimBLE-Arduino 2.5.2 needs `ha_mouse/patches/NimBLE-Arduino-2.5.2-periodic-sync.patch` to compile.
+- Wi-Fi and BLE share one radio; keep Wi-Fi modem sleep on.

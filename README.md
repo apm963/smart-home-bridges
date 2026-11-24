@@ -1,0 +1,24 @@
+# microcontroller-misc
+
+Small, self-contained microcontroller projects. Each project lives in its own folder with its own README, build config and secrets.
+
+## Projects
+
+| Folder | Board | What it does |
+|---|---|---|
+| [`ha_mouse/`](ha_mouse/) | Waveshare ESP32-S3-Zero | Bluetooth LE mouse controlled from Home Assistant over MQTT |
+
+## Tooling
+
+Projects are Arduino sketches built with [`arduino-cli`](https://arduino.github.io/arduino-cli/) (`brew install arduino-cli`). Each sketch folder has a `sketch.yaml` holding the board (FQBN with options) and port, so from inside a project folder:
+
+```sh
+arduino-cli compile --upload .                 # build and flash
+arduino-cli monitor -c baudrate=115200         # serial log
+```
+
+Each project's README lists the core and library versions it was tested with.
+
+## Secrets
+
+Credentials go in a `secrets.h` next to the sketch. It is gitignored; copy the project's `secrets.example.h` and fill it in.

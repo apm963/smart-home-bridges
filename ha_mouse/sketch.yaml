@@ -1,0 +1,6 @@
+# Waveshare ESP32-S3-Zero (ESP32-S3FH4R2): generic S3 board, native USB as serial/JTAG
+# with USB CDC On Boot enabled, default partitions.
+# Tested with esp32:esp32 4.0.0, home-assistant-integration 2.1.0, NimBLE-Arduino 2.5.2
+# (plus patches/NimBLE-Arduino-2.5.2-periodic-sync.patch).
+default_fqbn: esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=default
+default_port: /dev/cu.usbmodem1101

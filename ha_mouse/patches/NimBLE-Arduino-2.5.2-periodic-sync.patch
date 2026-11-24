@@ -1,0 +1,14 @@
+--- a/NimBLE-Arduino/src/nimble/nimble/host/src/ble_hs_periodic_sync.c	2026-11-24 09:54:18
++++ b/NimBLE-Arduino/src/nimble/nimble/host/src/ble_hs_periodic_sync.c	2026-11-24 09:56:49
+@@ -55,7 +55,11 @@
+         return;
+     }
+ 
++#if CONFIG_BT_LE_CONTROLLER_NPL_OS_PORTING_SUPPORT
+     if((psync->lost_ev).event != NULL)
++#else
++    if((psync->lost_ev).fn != NULL)
++#endif
+         ble_npl_event_deinit(&psync->lost_ev);
+ 
+ #if MYNEWT_VAL(BLE_HS_DEBUG)
