@@ -45,8 +45,16 @@ arduino-cli board list             # find the port
 - For the ESP-IDF USB Host Library (`usb/usb_host.h`) use `USBMode=hwcdc,CDCOnBoot=default`, so TinyUSB does not start and `Serial` is UART0.
 - The core is built with `CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK`, so `usb_host_config_t::enum_filter_cb` must be set. With it left NULL every device is rejected silently and the bus looks dead.
 - Once the sketch runs, the USB port is a host port: no USB serial, no auto-reset for flashing. Build OTA and a network log in from the first flash (see `NetLog.h`); to flash over USB again, hold BOOT and tap RESET.
-- OTA with arduino-cli: `arduino-cli compile --upload -p <ip> --protocol network --upload-field password=<pass> .`. The password field is required even when empty.
+- OTA with arduino-cli: `arduino-cli compile . && arduino-cli upload -p <ip> --protocol network --upload-field password=<pass> .`. The password field is required even when empty. `--upload-field` is a flag of `upload` only; `compile --upload` rejects it (arduino-cli 1.6.0).
 - Read the telnet log with `nc -4 <host> 23`; without `-4`, macOS `nc` hangs on a `.local` name.
+
+## USB HID device gotchas (found in `lamparray_bridge`)
+
+- For a TinyUSB device use `USBMode=default,CDCOnBoot=default`: the port is then only what the sketch declares, with no serial and no auto-reset, so the OTA and `NetLog.h` rules above apply.
+- The core's `USBHID` routes reports by parsing the descriptor, which must open with Usage Page, Usage, Collection (Application). Report IDs 1 to 6 are only reserved if the core's own keyboard/mouse classes are used too.
+- A HID report is capped at 64 bytes including the report ID (`CONFIG_TINYUSB_HID_BUFSIZE`).
+- The Mac can exercise a custom HID device with Python `hidapi`; see `lamparray_bridge/tools/lamparray_test.py`.
+- When scripting the telnet log, feed `nc` a stdin that stays open and bound it: `sleep 2 | timeout 4 nc -4 <ip> 23`.
 
 ## Home Assistant gotchas
 

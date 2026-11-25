@@ -1,0 +1,6 @@
+# Waveshare ESP32-S3-Zero (ESP32-S3FH4R2): generic S3 board, default partitions (keeps OTA).
+# USB Mode is USB-OTG so TinyUSB runs the port as the HID device, and USB CDC On Boot is off so the
+# PC sees nothing but the LampArray and Serial is UART0.
+# Tested with esp32:esp32 4.0.0, home-assistant-integration 2.1.0.
+default_fqbn: esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashSize=4M,PartitionScheme=default
+default_port: /dev/cu.usbmodem101
