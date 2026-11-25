@@ -148,9 +148,19 @@ void startFade(int i) {
   zones[i].fading = transitionMs > 0 && !restoring;
 }
 
+// Realtime override: zone colours sent over DDP (UDP 4048, what WLED also accepts), one RGB pixel per zone.
+// They are shown as they are, over whatever Home Assistant has set, which comes back when the frames stop.
+#define DDP_PORT 4048
+#define REALTIME_TIMEOUT_MS 2500
+WiFiUDP ddp;
+bool realtime = false;
+uint32_t realtimeAt = 0;
+uint8_t realtimeRgb[QCK_ZONES][3] = {};
+
 // Hand the current frame to the pad; brightness, on/off and the effect are folded into the colour.
 // The pad driver drops frames that match what is already showing.
 void pushColors() {
+  if (realtime) return;  // state changes are kept, and shown once the override ends
   uint8_t palette[PALETTE_MAX][3];
   int paletteSize = (effect == EffectSwap || effect == EffectPalette) ? buildPalette(palette) : 0;
 
@@ -165,6 +175,29 @@ void pushColors() {
     for (int c = 0; c < 3; c++) rgb[i][c] = (uint8_t)(color[c] * level + 0.5f);
   }
   Pad.setColors(rgb);
+}
+
+// Call from loop(): takes DDP frames in, and ends the override when they stop
+void realtimeLoop() {
+  uint8_t packet[10 + QCK_ZONES * 3];  // header: flags, sequence, type, destination, offset (4, big-endian), length (2)
+  while (ddp.parsePacket() > 0) {
+    int size = ddp.read(packet, sizeof(packet));  // anything past our zones is dropped
+    if (size < 10 || (packet[0] & 0xC0) != 0x40) continue;  // not DDP version 1
+    uint32_t offset = (uint32_t)packet[4] << 24 | packet[5] << 16 | packet[6] << 8 | packet[7];
+    for (int i = 0; i < size - 10; i++) {
+      uint32_t channel = offset + i;
+      if (channel < QCK_ZONES * 3) realtimeRgb[channel / 3][channel % 3] = packet[10 + i];
+    }
+    if (!realtime) logf("Realtime control from %s\n", ddp.remoteIP().toString().c_str());
+    realtime = true;
+    realtimeAt = millis();
+    if (packet[0] & 0x01) Pad.setColors(realtimeRgb);  // push flag: the frame is complete
+  }
+  if (realtime && millis() - realtimeAt > REALTIME_TIMEOUT_MS) {
+    realtime = false;
+    logf("Realtime control ended\n");
+    pushColors();
+  }
 }
 
 // ---------- HA command handlers (HA -> device) ----------
@@ -240,7 +273,7 @@ void setup() {
   device.setName("QcK Prism");
   device.setManufacturer("SteelSeries");
   device.setModel("QcK Prism Cloth");
-  device.setSoftwareVersion("0.5.0");
+  device.setSoftwareVersion("0.6.0");
   device.enableSharedAvailability();
   device.enableLastWill();  // HA marks entities unavailable if the board drops
 
@@ -291,6 +324,7 @@ void setup() {
   }
   logf("\nWiFi up: %s\n", WiFi.localIP().toString().c_str());
   logListen();
+  ddp.begin(DDP_PORT);
 
   ArduinoOTA.setHostname(HOSTNAME);
 #ifdef OTA_PASS
@@ -318,6 +352,7 @@ void loop() {
   mqtt.loop();
   ArduinoOTA.handle();
   logLoop();
+  realtimeLoop();
 
   // Publish pad connection changes
   static bool lastPad = !Pad.isConnected();

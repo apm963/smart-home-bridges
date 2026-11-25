@@ -30,6 +30,10 @@ Effects are animated by the board, not by the pad, and apply to whichever zones 
 
 The last two take colours from both lights even when one is off, and each zone keeps its own brightness.
 
+## Realtime control
+
+The board also listens for [DDP](http://www.3waylabs.com/ddp/) on UDP port 4048, the realtime protocol WLED accepts, as a strip of two RGB pixels: pixel 0 is Bottom, pixel 1 is Top. While frames arrive they are shown exactly as sent, over the entities' state and any effect. Home Assistant is not told, and commands it sends meanwhile are kept. 2.5 s after the last frame the pad goes back to the entities' state. `lamparray_bridge` uses this to put the pad under Windows Dynamic Lighting; anything that can drive a WLED over DDP works too. The log prints `Realtime control from <ip>` and `Realtime control ended`.
+
 Frames are produced at up to 30 per second, and one is only sent to the pad when its colours differ from what the pad is showing, so a static state causes no USB traffic. While colours are changing the log prints one summary line every 10 s.
 
 ## Hardware
@@ -99,4 +103,4 @@ On connect the sketch sends what the official app sends when it starts: `0D`, `1
 - **`0D` is required after every colour change** except the first one after the opening sequence; without it the pad accepts the colours but does not show them. It does not look like a flash write: it completes in about 0.2 ms, the same as other reports and also when sent twice in a row, and the pad never restores applied colours after a power cycle. A colour update plus `0D` takes about 1.1 ms.
 - **Wi-Fi is required at boot.** `setup()` waits for Wi-Fi indefinitely, and the USB host only starts after it.
 - **The USB stack is the ESP-IDF USB Host Library**, not TinyUSB, hence `USBMode=hwcdc`. The core is built with the enumeration filter enabled, so `usb_host_install()` needs a filter callback or no device ever enumerates.
-- **The telnet log and OTA are unauthenticated** unless `OTA_PASS` is set (which covers OTA only).
+- **The telnet log, OTA and realtime control are unauthenticated** unless `OTA_PASS` is set (which covers OTA only).
