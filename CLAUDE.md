@@ -7,7 +7,8 @@ A collection of independent microcontroller mini projects, one per top-level fol
 - One folder per project. For Arduino sketches the folder name must match the `.ino` name (`ha_mouse/ha_mouse.ino`).
 - Each project carries its own `README.md`, `sketch.yaml`, and `secrets.example.h`. Nothing is shared between projects.
 - When adding a project, add a row to the table in the root `README.md`.
-- Credentials live in a gitignored `secrets.h`. Never read it into context, print it, or commit it; edit `secrets.example.h` when the set of keys changes and ask the user to update `secrets.h`.
+- Credentials live in a gitignored `secrets.h`. Never read it into context, print it, or commit it; edit `secrets.example.h` when the set of keys changes and ask the user to update `secrets.h`. The same applies to `mac_media_bridge/config.toml` and its `config.example.toml`.
+- `mac_media_bridge` is the exception to the sketch layout: a Python agent that runs on the Mac under launchd, with its own README covering setup.
 
 ## Building and flashing
 

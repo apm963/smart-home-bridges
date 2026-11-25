@@ -1,0 +1,13 @@
+# Copy to config.toml (gitignored) and fill in.
+
+# Name of the device in Home Assistant
+device_name = "Mac Media"
+
+# Path to media-control; found on PATH or in /opt/homebrew/bin when left out
+# media_control = "/opt/homebrew/bin/media-control"
+
+[mqtt]
+host = "192.168.1.10"
+port = 1883
+user = "mqtt-user"
+password = "mqtt-password"
