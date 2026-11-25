@@ -1,0 +1,54 @@
+esphome:
+  name: toto-washlet-ir
+  friendly_name: Toto Washlet
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# TSOP38238 output, for learning codes from the original remote. The pull-up
+# keeps the input quiet when the receiver is unplugged.
+remote_receiver:
+  pin:
+    number: GPIO26
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  dump: toto
+
+# TSAL6200 through a 2N7000
+remote_transmitter:
+  pin: GPIO25
+  carrier_duty_percent: 50%
+
+button:
+  - platform: template
+    name: Auto Lid On
+    icon: mdi:toilet
+    on_press:
+      - logger.log: "Sending Toto 0x9C (auto lid on)"
+      - remote_transmitter.transmit_toto:
+          command: 0x9C
+  - platform: template
+    name: Auto Lid Off
+    icon: mdi:toilet
+    on_press:
+      - logger.log: "Sending Toto 0x5C (auto lid off)"
+      - remote_transmitter.transmit_toto:
+          command: 0x5C

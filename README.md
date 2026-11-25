@@ -8,6 +8,7 @@ Small, self-contained microcontroller projects. Each project lives in its own fo
 |---|---|---|
 | [`ha_mouse/`](ha_mouse/) | Waveshare ESP32-S3-Zero | Bluetooth LE mouse controlled from Home Assistant over MQTT |
 | [`steelseries_mousepad_harness/`](steelseries_mousepad_harness/) | Waveshare ESP32-S3-Zero | USB host for a SteelSeries QcK Prism mousepad, exposing its LED zones to Home Assistant over MQTT |
+| [`toto_washlet_ir/`](toto_washlet_ir/) | ESP32-WROOM-32D dev board | ESPHome infrared remote for a Toto Washlet S7A, with buttons in Home Assistant |
 | [`mac_media_bridge/`](mac_media_bridge/) | none (runs on a Mac) | Python agent exposing the Mac's Now Playing state and play/pause to Home Assistant over MQTT |
 
 ## Tooling
@@ -23,4 +24,4 @@ Each project's README lists the core and library versions it was tested with.
 
 ## Secrets
 
-Credentials go in a `secrets.h` next to the sketch. It is gitignored; copy the project's `secrets.example.h` and fill it in. `mac_media_bridge` uses a gitignored `config.toml` the same way.
+Credentials go in a `secrets.h` next to the sketch. It is gitignored; copy the project's `secrets.example.h` and fill it in. `mac_media_bridge` uses a gitignored `config.toml` the same way, and `toto_washlet_ir` a gitignored `secrets.yaml`.
