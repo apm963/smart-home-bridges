@@ -60,7 +60,7 @@ The mousepad takes its power from the port's VBUS, which on this board is fed fr
 4. Later flashes go over Wi-Fi, so the mousepad can stay plugged in:
 
    ```sh
-   arduino-cli compile --upload -p <board-ip> --protocol network --upload-field password=<OTA_PASS> .
+   arduino-cli compile . && arduino-cli upload -p <board-ip> --protocol network --upload-field password=<OTA_PASS> .
    ```
 
    The password field is required even when no `OTA_PASS` is set; leave it empty (`password=`).
