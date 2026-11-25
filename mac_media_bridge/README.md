@@ -12,7 +12,8 @@ Not a microcontroller project: it runs on the Mac as a launchd agent.
 | Entity | Type | Behaviour |
 |---|---|---|
 | Playing | switch | Whether something is playing. Turning it on or off sends play or pause |
-| Now Playing | sensor | `Artist - Title` of the current track |
+| Now Playing | sensor | `Artist - Title` of the current track. Chrome's incognito media ("A site is playing media") is ignored: neither this sensor nor Playing follows it |
+| Volume | number | The Mac's system output volume, 0 to 100. Changes made on the Mac show up within 2 s. Not published while the output device has no volume control |
 | Pause for Away | button | Pauses if something is playing, and remembers that it did |
 | Resume from Away | button | Plays only if Pause for Away was what stopped the music and nobody has pressed play since |
 
@@ -67,5 +68,6 @@ rm ~/Library/LaunchAgents/com.apm963.mac-media-bridge.plist
 ## Notes
 
 - **media-control depends on a private macOS framework** (MediaRemote), reached through a workaround since macOS 15.4. A macOS update can break it; `media-control test` says whether it still works.
+- **While incognito media owns Now Playing, the state is frozen** at what it was before, and play and pause commands still go to the incognito media, because macOS routes them to the Now Playing owner. The state catches up at the next event from other media.
 - **Commands are ignored when retained**, so a stale message on the broker cannot start or stop the music when the agent reconnects.
 - **The device ID comes from the Mac's host name**, so renaming the Mac creates a new device in Home Assistant.

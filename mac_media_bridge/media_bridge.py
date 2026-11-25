@@ -14,8 +14,12 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 HERE = Path(__file__).resolve().parent
+
+# Chrome reports incognito playback under this title; its events are dropped
+IGNORED_TITLES = {"A site is playing media"}
+VOLUME_POLL_S = 2
 
 # ---------- Config ----------
 with open(HERE / "config.toml", "rb") as f:
@@ -35,6 +39,8 @@ T_PLAYING_SET = f"{BASE}/playing/set"
 T_TRACK = f"{BASE}/track"
 T_PAUSE_AWAY = f"{BASE}/pause_away"
 T_RESUME_AWAY = f"{BASE}/resume_away"
+T_VOLUME = f"{BASE}/volume"
+T_VOLUME_SET = f"{BASE}/volume/set"
 
 
 def log(msg):
@@ -46,6 +52,7 @@ lock = threading.Lock()
 playing = False
 track = ""
 away_paused = False  # set when "Pause for Away" was what stopped the music
+volume = None  # system output volume, 0-100; None when the output has no volume control
 
 
 def media(command):
@@ -55,11 +62,27 @@ def media(command):
     log(f"media-control {command} failed: {e}")
 
 
+def osascript(script):
+  try:
+    return subprocess.run(["/usr/bin/osascript", "-e", script], check=True, timeout=5,
+                          capture_output=True, text=True).stdout.strip()
+  except (OSError, subprocess.SubprocessError) as e:
+    log(f"osascript failed: {e}")
+    return ""
+
+
+def read_volume():
+  out = osascript("output volume of (get volume settings)")
+  return int(out) if out.isdigit() else None
+
+
 def publish_state(client):
   with lock:
-    state, title = playing, track
+    state, title, level = playing, track, volume
   client.publish(T_PLAYING, "ON" if state else "OFF", retain=True)
   client.publish(T_TRACK, title[:255], retain=True)
+  if level is not None:
+    client.publish(T_VOLUME, level, retain=True)
 
 
 # ---------- Home Assistant discovery ----------
@@ -82,6 +105,16 @@ def publish_discovery(client):
       "name": "Now Playing",
       "icon": "mdi:music-note",
       "state_topic": T_TRACK,
+    },
+    "number/volume": {
+      "name": "Volume",
+      "icon": "mdi:volume-high",
+      "state_topic": T_VOLUME,
+      "command_topic": T_VOLUME_SET,
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit_of_measurement": "%",
     },
     "button/pause_away": {
       "name": "Pause for Away",
@@ -112,7 +145,8 @@ def on_connect(client, userdata, flags, reason_code, properties):
     return
   log("MQTT connected")
   publish_discovery(client)
-  client.subscribe([(T_PLAYING_SET, 0), (T_PAUSE_AWAY, 0), (T_RESUME_AWAY, 0)])
+  client.subscribe([(T_PLAYING_SET, 0), (T_PAUSE_AWAY, 0), (T_RESUME_AWAY, 0),
+                    (T_VOLUME_SET, 0)])
   client.publish(T_STATUS, "online", retain=True)
   publish_state(client)
 
@@ -143,6 +177,26 @@ def on_message(client, userdata, msg):
     log("Resume from Away: " + ("resuming" if resume else "not paused by Away"))
     if resume:
       media("play")
+  elif msg.topic == T_VOLUME_SET:
+    try:
+      level = max(0, min(100, round(float(payload))))
+    except ValueError:
+      return
+    log(f"Command: volume {level}")
+    osascript(f"set volume output volume {level}")
+
+
+# ---------- Volume ----------
+def watch_volume(client):
+  global volume
+  while True:
+    level = read_volume()
+    with lock:
+      changed = level != volume
+      volume = level
+    if changed and level is not None:
+      client.publish(T_VOLUME, level, retain=True)
+    time.sleep(VOLUME_POLL_S)
 
 
 # ---------- Now Playing stream ----------
@@ -160,6 +214,8 @@ def watch(client):
     info = event.get("payload") or {}
     now = bool(info.get("playing"))
     title = " - ".join(x for x in (info.get("artist"), info.get("title")) if x)
+    if info.get("title") in IGNORED_TITLES:
+      continue  # neither the track nor the playing state follows this media
     with lock:
       changed = now != playing or title != track
       if now and not playing:
@@ -182,6 +238,7 @@ def main():
   client.reconnect_delay_set(1, 30)
   client.connect_async(MQTT_CFG["host"], MQTT_CFG.get("port", 1883), keepalive=30)
   client.loop_start()
+  threading.Thread(target=watch_volume, args=(client,), daemon=True).start()
 
   log(f"Started as {DEVICE_ID}, using {MEDIA_CONTROL}")
   while True:
