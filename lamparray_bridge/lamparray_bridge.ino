@@ -172,20 +172,21 @@ void loop() {
 
   // The PC drives the lights from when it takes control until it hands back, unplugs or sleeps
   static bool lastActive = false;
-  static uint32_t startFrame = 0, seenFrame = 0, lastSend = 0, lastReport = 0;
+  static uint32_t seenFrame = 0, lastSend = 0, lastReport = 0;
   bool active = enabled && Lamps.hostControl();
   uint32_t now = millis();
   if (active != lastActive) {
     lastActive = active;
-    startFrame = seenFrame = Lamps.frame();
+    seenFrame = Lamps.frame() - 1;  // whatever frame the PC has already completed is still to be sent
     hostControl.setState(active);
     logf("Host control %s\n", active ? "taken" : "released");
   }
   if (!active) return;
 
-  // Forward new frames, and repeat a still one so WLED holds it. Nothing is sent before the PC's first frame.
+  // Forward new frames, and repeat a still one so WLED holds it. Nothing is sent before the PC's first frame,
+  // which can come before this loop has even noticed the PC took control (it does at boot, during the Wi-Fi wait).
+  if (!Lamps.hasFrame()) return;
   uint32_t current = Lamps.frame();
-  if (current == startFrame) return;
   bool fresh = current != seenFrame;
   if ((fresh && now - lastSend >= FRAME_MS) || now - lastSend >= KEEPALIVE_MS) {
     seenFrame = current;

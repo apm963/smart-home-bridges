@@ -159,6 +159,9 @@ public:
   // Call when the bus goes away: the host's claim on the lamps goes with it
   void release() { _autonomous = true; }
 
+  // True once the host has completed a frame since it last took control
+  bool hasFrame() { return _hasFrame; }
+
   // Counts completed frames
   uint32_t frame() { return _frame; }
 
@@ -206,6 +209,7 @@ public:
       for (uint32_t lamp = u.start; lamp <= u.end && lamp < _count; lamp++) stage(lamp, u.rgbi);
       if (u.flags & 1) commit();
     } else if (id == ReportControl && len >= 1) {
+      if (buffer[0] || _autonomous) _hasFrame = false;  // handing back, or taking over: frames from before do not count
       _autonomous = buffer[0] != 0;
     }
   }
@@ -216,10 +220,11 @@ public:
   }
 
 private:
-  // Intensity is folded into the colour
+  // Channel values run from 0 to the advertised level count, so with one intensity level the host
+  // sends intensity 1 for a lit lamp, not 255. Intensity is folded into the colour as on or off.
   void stage(uint16_t lamp, const uint8_t rgbi[4]) {
     if (lamp >= _count) return;
-    for (int c = 0; c < 3; c++) _staged[lamp][c] = rgbi[c] * rgbi[3] / 255;
+    for (int c = 0; c < 3; c++) _staged[lamp][c] = rgbi[3] ? rgbi[c] : 0;
   }
 
   void commit() {
@@ -227,6 +232,7 @@ private:
     memcpy(_shown, _staged, _count * 3);
     portEXIT_CRITICAL(&_mux);
     _frame = _frame + 1;
+    _hasFrame = true;
   }
 
   USBHID _hid;
@@ -239,5 +245,6 @@ private:
   uint8_t (*_shown)[3] = NULL;
   volatile bool _autonomous = true;
   volatile uint32_t _frame = 0;
+  volatile bool _hasFrame = false;
   portMUX_TYPE _mux = portMUX_INITIALIZER_UNLOCKED;
 };

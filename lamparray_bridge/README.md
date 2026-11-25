@@ -4,7 +4,7 @@ Lets Windows Dynamic Lighting drive lights that are not PC peripherals. The boar
 
 - **Board:** Waveshare ESP32-S3-Zero (ESP32-S3FH4R2, 4MB flash)
 - **Tested with:** esp32 core 4.0.0, home-assistant-integration (ArduinoHA) 2.1.0, WLED 16.0.1
-- **Tested how:** from a Mac with `tools/lamparray_test.py`, which speaks the same HID reports Windows does. Enumeration, lamp attributes, range and multi updates, taking and releasing control, WLED output and OTA were confirmed that way. **Not yet tried:** a Windows PC, MQTT lamp targets, the Home Assistant entities (only the broker connection was seen), and release on unplug or sleep.
+- **Tested how:** on Windows 11 Dynamic Lighting with one WLED strip: detection, brightness, solid colours and effects, and handing the strip back to WLED when Dynamic Lighting is turned off for the device. Also from a Mac with `tools/lamparray_test.py`, which speaks the same HID reports, and OTA. **Not yet tried:** MQTT lamp targets, the Home Assistant entities (only the broker connection was seen), and release on unplug or sleep.
 
 ## How it behaves
 
@@ -99,6 +99,7 @@ While it runs, WLED's `/json/info` reports `"live": true, "lm": "DDP"`.
 ## Notes
 
 - **All reports are feature reports** on the control endpoint, as in Microsoft's LampArray samples. TinyUSB's HID buffer in the core is 64 bytes, which caps a multi update at 10 lamps (`LAMP_MULTI_MAX`); the descriptor and `tools/lamparray_test.py` must agree with it.
+- **Intensity is on or off.** The lamps advertise 255 levels per colour and one intensity level, so Windows sends intensity as 0 or 1 and does its brightness in the colour values.
 - **USB is started before Wi-Fi**, so the PC can enumerate the lamps straight away, but `setup()` then waits for Wi-Fi indefinitely and nothing is forwarded until it is up.
 - **WLED must accept realtime data** (Sync Interfaces > Realtime > Receive UDP realtime, on by default). The whole strip is addressed by LED index, ignoring segments, unless WLED's "use main segment only" is set.
 - **WLED names ending in `.local` are looked up over mDNS**, again every 10 minutes. A name that does not answer blocks the loop for up to a second per try, every 30 s.

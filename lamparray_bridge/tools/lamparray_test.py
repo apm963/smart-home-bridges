@@ -43,14 +43,14 @@ class LampArray:
         self.dev.send_feature_report(bytes([REPORT_CONTROL, 0 if host else 1]))
 
     def fill(self, r, g, b):
-        self.dev.send_feature_report(struct.pack("<BBHHBBBB", REPORT_RANGE, 1, 0, self.count - 1, r, g, b, 255))
+        self.dev.send_feature_report(struct.pack("<BBHHBBBB", REPORT_RANGE, 1, 0, self.count - 1, r, g, b, 1))
 
     def frame(self, colors):
         """colors: one (r, g, b) per lamp"""
         for start in range(0, self.count, MULTI_MAX):
             chunk = colors[start:start + MULTI_MAX]
             ids = list(range(start, start + len(chunk))) + [0] * (MULTI_MAX - len(chunk))
-            rgbi = b"".join(bytes([r, g, b, 255]) for r, g, b in chunk).ljust(MULTI_MAX * 4, b"\0")
+            rgbi = b"".join(bytes([r, g, b, 1]) for r, g, b in chunk).ljust(MULTI_MAX * 4, b"\0")
             last = start + MULTI_MAX >= self.count
             self.dev.send_feature_report(struct.pack(f"<BBB{MULTI_MAX}H", REPORT_MULTI, len(chunk), 1 if last else 0, *ids) + rgbi)
 
