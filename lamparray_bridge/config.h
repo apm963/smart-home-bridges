@@ -15,14 +15,21 @@
 
 // Lamp IDs run through this table in order. Columns:
 //   kind, address, lamps, first LED, LED count, smooth, first lamp's position {x, y, z} in mm, last lamp's position
-// Changing the lamp count or positions changes what the PC enumerated: replug the board afterwards.
+// Positions: x runs left to right, y from the back of the desk towards you, z down; none may be negative.
+// Here the origin is the back left corner of the desk.
+// A changed layout shows up on the PC as a new device (see the serial number in the sketch).
 static const Target TARGETS[] = {
-  { TargetWled, "wled-9aaadc.local", 110, 0, 110, false, { 0, 0, 0 }, { 1100, 0, 0 } },
+  // Strip along the back of the desk, 48" long. LED 0 is at the right end, next to the PC.
+  { TargetWled, "wled-9aaadc.local", 116, 0, 116, false, { 1219, 0, 0 }, { 0, 0, 0 } },
+
+  // Mousepad (steelseries_mousepad_harness takes DDP like a WLED): pixel 0 is the bottom zone, pixel 1 the top.
+  // 13" x 11", its right edge 10" left of the strip's right end and its top edge 8" in front of the strip.
+  { TargetWled, "qck-prism.local", 2, 0, 2, false, { 800, 413, 0 }, { 800, 273, 0 } },
 
   // A longer strip shown to the PC as 30 lamps, blended across 300 LEDs:
   // { TargetWled, "192.168.1.50", 30, 0, 300, true, { 0, 500, 0 }, { 3000, 500, 0 } },
 
-  // A light that is not a WLED: one lamp whose colour is published as "r,g,b" whenever it changes.
-  // This is the RGB command topic of an ArduinoHA light, e.g. a zone of steelseries_mousepad_harness:
-  // { TargetMqtt, "aha/<device id>/zone1/rgb_cmd_t", 1, 0, 0, false, { 400, 0, 100 }, { 400, 0, 100 } },
+  // A light that takes neither: one lamp whose colour is published as "r,g,b" whenever it changes,
+  // e.g. to the RGB command topic of an ArduinoHA light:
+  // { TargetMqtt, "aha/<device id>/<light id>/rgb_cmd_t", 1, 0, 0, false, { 400, 0, 100 }, { 400, 0, 100 } },
 };

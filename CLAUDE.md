@@ -53,6 +53,7 @@ arduino-cli board list             # find the port
 - For a TinyUSB device use `USBMode=default,CDCOnBoot=default`: the port is then only what the sketch declares, with no serial and no auto-reset, so the OTA and `NetLog.h` rules above apply.
 - The core's `USBHID` routes reports by parsing the descriptor, which must open with Usage Page, Usage, Collection (Application). Report IDs 1 to 6 are only reserved if the core's own keyboard/mouse classes are used too.
 - A HID report is capped at 64 bytes including the report ID (`CONFIG_TINYUSB_HID_BUFSIZE`).
+- Windows Dynamic Lighting sends a channel as 0 to its advertised level count (intensity is 0 or 1 with one level), and remembers a device's lamp count: give a changed layout a new USB serial number or the added lamps stay black.
 - The Mac can exercise a custom HID device with Python `hidapi`; see `lamparray_bridge/tools/lamparray_test.py`.
 - When scripting the telnet log, feed `nc` a stdin that stays open and bound it: `sleep 2 | timeout 4 nc -4 <ip> 23`.
 

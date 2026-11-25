@@ -98,6 +98,13 @@ void setup() {
   USB.PID(USB_PID);
   USB.manufacturerName(USB_MANUFACTURER);
   USB.productName(USB_PRODUCT);
+  // Windows remembers a device's lamps and goes on lighting only those, so the serial number carries
+  // a hash of the layout: a changed layout arrives as a device Windows has not seen before
+  uint32_t layout = 2166136261u;  // FNV-1a
+  for (size_t i = 0; i < lampCount * sizeof(LampPos); i++) layout = (layout ^ ((const uint8_t*)lampPositions)[i]) * 16777619u;
+  static char serial[24];
+  snprintf(serial, sizeof(serial), "%012llX-%08X", (unsigned long long)ESP.getEfuseMac(), (unsigned)layout);
+  USB.serialNumber(serial);
   USB.onEvent(onUsbEvent);
   USB.begin();
   logf("USB: LampArray with %u lamps\n", lampCount);
@@ -199,7 +206,12 @@ void loop() {
   publishAverage();
 
   if (now - lastReport >= 10000) {
-    if (framesSent) logf("%u frames in the last 10 s\n", (unsigned)framesSent);
+    if (framesSent) {
+      // The lit count shows up a PC that is only driving some of the lamps
+      int lit = 0;
+      for (uint16_t i = 0; i < Lamps.count(); i++) lit += (frame[i][0] | frame[i][1] | frame[i][2]) != 0;
+      logf("%u frames in the last 10 s, %d of %u lamps lit\n", (unsigned)framesSent, lit, Lamps.count());
+    }
     framesSent = 0;
     lastReport = now;
   }

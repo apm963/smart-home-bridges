@@ -4,7 +4,7 @@ Lets Windows Dynamic Lighting drive lights that are not PC peripherals. The boar
 
 - **Board:** Waveshare ESP32-S3-Zero (ESP32-S3FH4R2, 4MB flash)
 - **Tested with:** esp32 core 4.0.0, home-assistant-integration (ArduinoHA) 2.1.0, WLED 16.0.1
-- **Tested how:** on Windows 11 Dynamic Lighting with one WLED strip: detection, brightness, solid colours and effects, and handing the strip back to WLED when Dynamic Lighting is turned off for the device. Also from a Mac with `tools/lamparray_test.py`, which speaks the same HID reports, and OTA. **Not yet tried:** MQTT lamp targets, the Home Assistant entities (only the broker connection was seen), and release on unplug or sleep.
+- **Tested how:** on Windows 11 Dynamic Lighting with a WLED strip and the mousepad of `steelseries_mousepad_harness`: detection, brightness, solid colours and effects, and handing the strip back to WLED when Dynamic Lighting is turned off for the device. Also from a Mac with `tools/lamparray_test.py`, which speaks the same HID reports, and OTA. **Not yet tried:** MQTT lamp targets, the Home Assistant entities (only the broker connection was seen), and release on unplug or sleep.
 
 ## How it behaves
 
@@ -26,14 +26,17 @@ Control ends when the PC hands it back, is unplugged or goes to sleep. A program
 
 ## Layout: `config.h`
 
-`TARGETS` lists where the lamps go; lamp IDs run through the table in order. Each row gives the target, how many lamps the PC sees for it, and the positions of its first and last lamp in millimetres (the rest are spread evenly between). Windows uses the positions to lay effects out across the lamps, so they only need to be roughly right relative to each other. Coordinates must not be negative.
+`TARGETS` lists where the lamps go; lamp IDs run through the table in order. Each row gives the target, how many lamps the PC sees for it, and the positions of its first and last lamp in millimetres (the rest are spread evenly between). X runs left to right, Y from the back towards you and Z down, as for a keyboard lying on the desk. Windows uses the positions to lay effects out across the lamps, so they only need to be roughly right relative to each other. Coordinates must not be negative.
 
 - A WLED row also gives the LED range the lamps cover. With fewer lamps than LEDs each lamp is stretched over several, as blocks or blended (`smooth`).
-- An MQTT row is one lamp and a topic. An ArduinoHA light takes `r,g,b` on `aha/<device id>/<light id>/rgb_cmd_t`, so a `steelseries_mousepad_harness` zone can be a lamp directly; the zone has to be on already.
+- Anything else that takes DDP goes in as a WLED row too. `steelseries_mousepad_harness` does, as two pixels, and hands the pad back to Home Assistant when the frames stop.
+- An MQTT row is one lamp and a topic, for lights that take neither. An ArduinoHA light takes `r,g,b` on `aha/<device id>/<light id>/rgb_cmd_t`; the light has to be on already, and it keeps the last colour afterwards.
 
-`LAMP_ARRAY_KIND` sets how Windows files the device (scene, peripheral and so on). Windows remembers a device's lamps by USB ID, so after changing the lamp count or positions replug the board; if Windows still shows the old layout, change `USB_PID`.
+`LAMP_ARRAY_KIND` sets how Windows files the device (scene, peripheral and so on).
 
-A full frame of 110 individually set lamps takes 11 reports. From the Mac that ran at 320 frames per second, so the per-lamp path has plenty of room.
+Windows remembers a device's lamps: after the lamp count went from 110 to 118 it kept lighting only the first 110 and set the rest black. So the USB serial number carries a hash of the layout, and a changed layout arrives as a device Windows has not seen before. Per-device settings made in Windows for the old layout do not carry over.
+
+A full frame of 110 individually set lamps took 11 reports. From the Mac that ran at 320 frames per second, so the per-lamp path has plenty of room.
 
 ## Hardware
 
@@ -72,7 +75,7 @@ Nothing but the board: its USB-C port goes to the PC, which also powers it.
    nc -4 lamparray-bridge.local 23
    ```
 
-   A healthy boot prints `USB: LampArray with <n> lamps`, `WiFi up: <ip>`, `MQTT connected`, `WLED <name> is <ip>` and `USB: connected`. Then `Host control taken` / `released` as the PC comes and goes, and a frame count every 10 s while frames flow. The same log is on the UART0 TX pin at 115200.
+   A healthy boot prints `USB: LampArray with <n> lamps`, `WiFi up: <ip>`, `MQTT connected`, `WLED <name> is <ip>` and `USB: connected`. Then `Host control taken` / `released` as the PC comes and goes, and a frame count and how many lamps are lit every 10 s while frames flow. The same log is on the UART0 TX pin at 115200.
 
 6. On Windows 11: Settings > Personalization > Dynamic Lighting. The board should be listed as "LampArray Bridge".
 

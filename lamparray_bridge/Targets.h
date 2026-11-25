@@ -19,7 +19,7 @@ struct Target {
   uint16_t ledStart;    // WLED: first LED the lamps cover
   uint16_t ledCount;    // WLED: LEDs covered; more LEDs than lamps stretches each lamp over several
   bool smooth;          // WLED: blend between neighbouring lamps when stretching, instead of blocks
-  float from[3];        // position of the target's first and last lamp in mm (x right, y up/back, z depth),
+  float from[3];        // position of the target's first and last lamp in mm (x right, y towards you, z down),
   float to[3];          //   the rest are spread evenly between; the PC uses these to lay effects out
 };
 
