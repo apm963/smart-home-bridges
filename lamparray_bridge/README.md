@@ -34,6 +34,8 @@ Control ends when the PC hands it back, is unplugged or goes to sleep. A program
 
 `LAMP_ARRAY_KIND` sets how Windows files the device (scene, peripheral and so on).
 
+**The committed `config.h` is the author's desk, not a default.** It has two rows, with host names from the author's network: a 116-LED WLED strip along the back of the desk, and the two-zone mousepad driven by `steelseries_mousepad_harness` (another project in this repo, which accepts DDP as a two-pixel strip). The bridge needs neither. Replace the rows with your own lights before flashing; a row whose host does not exist only costs a failed lookup every 30 s.
+
 Windows remembers a device's lamps: after the lamp count went from 110 to 118 it kept lighting only the first 110 and set the rest black. So the USB serial number carries a hash of the layout, and a changed layout arrives as a device Windows has not seen before. Per-device settings made in Windows for the old layout do not carry over.
 
 A full frame of 110 individually set lamps took 11 reports. From the Mac that ran at 320 frames per second, so the per-lamp path has plenty of room.
@@ -106,4 +108,4 @@ While it runs, WLED's `/json/info` reports `"live": true, "lm": "DDP"`.
 - **USB is started before Wi-Fi**, so the PC can enumerate the lamps straight away, but `setup()` then waits for Wi-Fi indefinitely and nothing is forwarded until it is up.
 - **WLED must accept realtime data** (Sync Interfaces > Realtime > Receive UDP realtime, on by default). The whole strip is addressed by LED index, ignoring segments, unless WLED's "use main segment only" is set.
 - **WLED names ending in `.local` are looked up over mDNS**, again every 10 minutes. A name that does not answer blocks the loop for up to a second per try, every 30 s.
-- **The telnet log and OTA are unauthenticated** unless `OTA_PASS` is set (which covers OTA only).
+- **The telnet log and OTA are unauthenticated** unless `OTA_PASS` is set (which covers OTA only). DDP has no authentication either: the bridge sends plain UDP, and anything on the network can send the same frames to a WLED or to the mousepad harness.

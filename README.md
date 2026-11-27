@@ -26,3 +26,12 @@ Each project's README lists the core and library versions it was tested with.
 ## Secrets
 
 Credentials go in a `secrets.h` next to the sketch. It is gitignored; copy the project's `secrets.example.h` and fill it in. `mac_media_bridge` uses a gitignored `config.toml` the same way, and `toto_washlet_ir` a gitignored `secrets.yaml`.
+
+## License
+
+[MIT](LICENSE). Two things come from elsewhere:
+
+- `ha_mouse/patches/` holds a small patch to [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino), which is Apache-2.0.
+- The mousepad protocol in `steelseries_mousepad_harness` was learned from [bahorn/QCKPrism](https://github.com/bahorn/QCKPrism) (MIT) and [OpenRGB](https://gitlab.com/CalcProgrammer1/OpenRGB) (GPL-2.0-or-later): the report layouts, not their code.
+
+These projects are built for one home: no authentication on the network log or realtime lighting ports, and configs that describe the author's own devices. Read a project's README before putting it on a network you do not trust.

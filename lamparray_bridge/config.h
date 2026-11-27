@@ -18,6 +18,8 @@
 // Positions: x runs left to right, y from the back of the desk towards you, z down; none may be negative.
 // Here the origin is the back left corner of the desk.
 // A changed layout shows up on the PC as a new device (see the serial number in the sketch).
+// The two live rows are the author's desk (a WLED strip and the mousepad of steelseries_mousepad_harness);
+// replace them with your own lights.
 static const Target TARGETS[] = {
   // Strip along the back of the desk, 48" long. LED 0 is at the right end, next to the PC.
   { TargetWled, "wled-9aaadc.local", 116, 0, 116, false, { 1219, 0, 0 }, { 0, 0, 0 } },
