@@ -6,7 +6,7 @@
 // no other device of yours uses it, because Windows remembers a device's layout by these.
 #define USB_VID 0x1209
 #define USB_PID 0x0001
-#define USB_MANUFACTURER "microcontroller-misc"
+#define USB_MANUFACTURER "smart-home-bridges"
 #define USB_PRODUCT "LampArray Bridge"
 
 // How Windows files the device: 1 keyboard, 2 mouse, 3 game controller, 4 peripheral, 5 scene (room lighting),

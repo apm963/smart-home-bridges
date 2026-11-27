@@ -116,7 +116,7 @@ void setup() {
   id[6] = 'L';  // keep the ID distinct from other sketches run on the same board
   device.setUniqueId(id, sizeof(id));
   device.setName("LampArray Bridge");
-  device.setManufacturer("microcontroller-misc");
+  device.setManufacturer("smart-home-bridges");
   device.setModel("ESP32-S3-Zero");
   device.setSoftwareVersion("0.1.0");
   device.enableSharedAvailability();

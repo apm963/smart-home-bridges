@@ -1,6 +1,6 @@
-# microcontroller-misc
+# smart-home-bridges
 
-Small, self-contained microcontroller projects. Each project lives in its own folder with its own README, build config and secrets.
+Small, self-contained bridges between a smart home and things that do not speak its language: a Bluetooth host, a mousepad, Windows Dynamic Lighting, an infrared remote, a Mac. Most are microcontroller sketches and most report to Home Assistant. Each project lives in its own folder with its own README, build config and secrets.
 
 ## Projects
 

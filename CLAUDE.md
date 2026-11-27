@@ -1,6 +1,6 @@
-# microcontroller-misc
+# smart-home-bridges
 
-A collection of independent microcontroller mini projects, one per top-level folder. See `README.md` for the project index and each project's own `README.md` for its details.
+A collection of independent smart home bridge projects, mostly microcontroller sketches, one per top-level folder. See `README.md` for the project index and each project's own `README.md` for its details.
 
 ## Layout conventions
 
