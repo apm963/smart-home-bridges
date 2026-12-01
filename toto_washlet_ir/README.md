@@ -1,21 +1,35 @@
 # toto_washlet_ir
 
-An infrared remote for a Toto Washlet S7A, controlled from Home Assistant. The board replays codes learned from the Washlet's own remote and shows up in Home Assistant as the "Toto Washlet" ESPHome device.
+An infrared remote for a Toto Washlet S7A, controlled from Home Assistant. The board replays codes learned from the Washlet's own remote and shows up in Home Assistant as the "Toto Washlet" ESPHome device. It also flushes the toilet, with a servo that lifts the flapper chain in the tank, either from Home Assistant or when the seat's own flush buttons are pressed.
 
 Unlike the other projects here, this one is an [ESPHome](https://esphome.io/) config, not an Arduino sketch.
 
 - **Board:** ESP32 dev board with an ESP32-WROOM-32D (ESP32-D0WD-V3, 4MB flash)
 - **Tested with:** ESPHome 2026.11.0
-- **Tested Washlet:** Toto S7A. Both buttons were confirmed on it: it beeps long for off and short for on.
+- **Tested Washlet:** Toto S7A. Both lid buttons were confirmed on it: it beeps long for off and short for on.
+- **Flush:** installed with a DS3225 lifting the flapper chain. Full and half flush were both tested end to end in the tank, and on the bench from the Home Assistant buttons and from the seat's own buttons through the optocouplers.
 
 ## Entities
 
-| Entity | Type | Toto command |
+| Entity | Type | Action |
 |---|---|---|
-| Auto Lid On | button | `0x9C` |
-| Auto Lid Off | button | `0x5C` |
+| Full Flush | button | Lifts the flapper chain to the full position, holds, and releases |
+| Half Flush | button | The same, to the half position and for the half hold time |
+| Full Flush Position | number | How far the servo lifts for a full flush: 0 to 100% of its travel, default 50% |
+| Full Flush Hold Time | number | How long it holds there: 0.5 to 10 s, default 1 s |
+| Half Flush Position | number | Lift for a half flush: 0 to 100%, default 25% |
+| Half Flush Hold Time | number | Hold for a half flush: 0.5 to 10 s, default 3 s |
+| Flush Cooldown | number | How long after a flush before Home Assistant can start another: 5 to 600 s, default 60 s |
+| Seat Full Flush | binary sensor | On while the seat signals a full flush; starts one |
+| Seat Half Flush | binary sensor | On while the seat signals a half flush; starts one |
+| Auto Lid On | button | Sends Toto command `0x9C` |
+| Auto Lid Off | button | Sends Toto command `0x5C` |
 
 The remote's single "auto lid open" button alternates between these two codes, so Home Assistant gets a definite on and off. Infrared is one-way: a press cannot confirm the Washlet received it.
+
+A full flush only has to knock the flapper open, so its hold is short. A half flush holds the flapper part way up, like a partial press of the handle, and lets water through for as long as it is held. The number entities are kept across reboots. With the default servo range, 1% of travel is about 2.4°.
+
+A flush requested during another flush is ignored. The buttons are also ignored during the cooldown, with a warning in the log, so a runaway automation cannot empty the tank over and over. The seat inputs are not: a press on the seat's remote always flushes. A reboot clears a cooldown in progress. The rest position is the `flush_rest_position` substitution at the top of the config. `flush_direction` beside it sets which way the servo turns to lift: 1 or -1, to suit how it is mounted.
 
 ## Hardware
 
@@ -24,8 +38,15 @@ The remote's single "auto lid open" button alternates between these two codes, s
 | TSAL6200 IR LED | Anode to `5V` through 33 Ω; cathode to the 2N7000 drain |
 | 2N7000 | Source to GND; gate to GPIO 25, with 10 kΩ from gate to GND. Flat face towards you, legs down: source, gate, drain |
 | TSOP38238 IR receiver | OUT to GPIO 26, GND, VS to `3V3`. Lens towards you: OUT, GND, VS |
+| DS3225 servo | Signal to GPIO 27; power from its own 5 to 6 V, 3 A supply with 470 to 1000 µF across it at the servo; supply GND joined to the board's GND |
+| Seat flush port | One pin through 10 kΩ to two PC817C optocouplers with their LEDs back to back (pin 1 of each to pin 2 of the other); the other port pin to the far side of the pair |
+| PC817C outputs | Emitters (pin 3) to GND. Collector (pin 4) of the one that lights on a full flush to GPIO 32, the other to GPIO 33 |
 
 The receiver is only needed for learning codes and can be left off afterwards.
+
+The seat's flush port puts out 25 V for one second: one polarity for a full flush, the reverse for a half flush, measured on an S7A. The optocouplers keep that voltage away from the board, and each LED protects the other from reverse voltage. If the two flushes come out swapped, swap the port's two wires.
+
+Do not power the servo from the board's `5V` pin: it draws a couple of amps in bursts. Sharing one 5 V supply between the board and the servo was tried on a breadboard and the board browned out whenever the servo started. Mount it above the waterline, with a little slack in the chain at rest so the flapper seats and the manual handle still works.
 
 The LED peaks at roughly 100 mA. The 2N7000 is only guaranteed to switch fully at 4.5 V on the gate, so an individual part may not work from the ESP32's 3.3 V; test one by touching its gate to `3V3` and checking the LED through a phone camera.
 
@@ -74,3 +95,4 @@ To see signals that are not Toto frames, set `dump: all` on the receiver.
 - **The receiver sees phantom pulses** of about 5 ms while the board boots and joins Wi-Fi, most likely noise on its supply. They never decode as a Toto frame.
 - **A transmission swamps the receiver**, so a remote press that lands during one of the board's own sends is lost.
 - **The board hears itself:** every send is also logged as a received Toto frame when the receiver is connected, which makes a handy self-test.
+- **The servo returns to rest on every boot**, then stops being driven. A reset in the middle of a flush would otherwise leave the flapper held open and the toilet running. A power cut mid-flush is not covered until power returns.
