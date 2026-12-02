@@ -1,0 +1,243 @@
+# Shared by the board files, which include it as a package and set the pins,
+# flush_rest_position and flush_direction as substitutions:
+#   toto_washlet_ir.yaml          ESP32-WROOM dev board, hand-wired
+#   toto_washlet_ir_xiao_c3.yaml  Seeed Studio XIAO ESP32-C3 on the circuit board
+# Both build the same device, so one board replaces the other in Home Assistant.
+
+esphome:
+  name: toto-washlet-ir
+  friendly_name: Toto Washlet
+  # A reset in the middle of a flush would leave the flapper held open.
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: flush_release
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# TSOP38238 output, for learning codes from the original remote. The pull-up
+# keeps the input quiet when the receiver is unplugged.
+remote_receiver:
+  pin:
+    number: ${ir_receive_pin}
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  dump: toto
+
+# TSAL6200 through a 2N7000
+remote_transmitter:
+  pin: ${ir_transmit_pin}
+  carrier_duty_percent: 50%
+
+# DS3225 servo lifting the flapper chain. Only its signal comes from the
+# board: it is powered straight from a 5-6V supply.
+output:
+  - platform: ledc
+    id: flush_servo_pwm
+    pin: ${servo_pin}
+    frequency: 50Hz
+
+servo:
+  - id: flush_servo
+    output: flush_servo_pwm
+
+script:
+  # A request from Home Assistant (limited) is dropped during the cooldown. One
+  # from the seat is a person pressing a button, so it always goes through.
+  - id: request_flush
+    parameters:
+      half: bool
+      limited: bool
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: "return limited;"
+              - script.is_running: flush_cooldown_timer
+          then:
+            - logger.log:
+                level: WARN
+                format: "Flush ignored: cooling down"
+          else:
+            - script.execute:
+                id: flush
+                position: !lambda "return half ? id(half_flush_position).state : id(full_flush_position).state;"
+                hold_s: !lambda "return half ? id(half_flush_hold_time).state : id(full_flush_hold_time).state;"
+  - id: flush
+    mode: single
+    parameters:
+      position: float
+      hold_s: float
+    then:
+      - logger.log:
+          format: "Flushing: position %.0f%%, hold %.1f s"
+          args: [position, hold_s]
+      - servo.write:
+          id: flush_servo
+          level: !lambda "return ${flush_direction} * (position / 50.0f - 1.0f);"
+      - delay: !lambda "return hold_s * 1000;"
+      - script.execute: flush_release
+      - script.wait: flush_release
+      - script.execute: flush_cooldown_timer
+  # Back to rest, then stop driving the servo so it does not hold or buzz.
+  - id: flush_release
+    mode: restart
+    then:
+      - servo.write:
+          id: flush_servo
+          level: !lambda "return ${flush_direction} * (${flush_rest_position} / 50.0f - 1.0f);"
+      - delay: 1s
+      - servo.detach: flush_servo
+  - id: flush_cooldown_timer
+    mode: restart
+    then:
+      - delay: !lambda "return id(flush_cooldown).state * 1000;"
+
+# The seat's flush port gives 25V for a second: one polarity for a full flush,
+# the other for a half flush. Two PC817C with their LEDs back to back turn that
+# into one input each.
+binary_sensor:
+  - platform: gpio
+    name: Seat Full Flush
+    icon: mdi:waves-arrow-up
+    pin:
+      number: ${seat_full_flush_pin}
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute:
+          id: request_flush
+          half: false
+          limited: false
+  - platform: gpio
+    name: Seat Half Flush
+    icon: mdi:waves
+    pin:
+      number: ${seat_half_flush_pin}
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    filters:
+      - delayed_on: 50ms
+    on_press:
+      - script.execute:
+          id: request_flush
+          half: true
+          limited: false
+
+# A full flush only has to knock the flapper open. A half flush holds it part
+# way up, like a partial press of the handle, and lets water through for as
+# long as it is held.
+number:
+  - platform: template
+    id: full_flush_position
+    name: Full Flush Position
+    icon: mdi:arrow-expand-up
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 50
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: full_flush_hold_time
+    name: Full Flush Hold Time
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0.5
+    max_value: 10
+    step: 0.5
+    initial_value: 1
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: half_flush_position
+    name: Half Flush Position
+    icon: mdi:arrow-expand-up
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 25
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: half_flush_hold_time
+    name: Half Flush Hold Time
+    icon: mdi:timer-outline
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 0.5
+    max_value: 10
+    step: 0.5
+    initial_value: 3
+    optimistic: true
+    restore_value: true
+  # How long after a flush before Home Assistant can start another
+  - platform: template
+    id: flush_cooldown
+    name: Flush Cooldown
+    icon: mdi:timer-sand
+    entity_category: config
+    unit_of_measurement: s
+    min_value: 5
+    max_value: 600
+    step: 5
+    initial_value: 60
+    optimistic: true
+    restore_value: true
+
+button:
+  - platform: template
+    name: Full Flush
+    icon: mdi:waves-arrow-up
+    on_press:
+      - script.execute:
+          id: request_flush
+          half: false
+          limited: true
+  - platform: template
+    name: Half Flush
+    icon: mdi:waves
+    on_press:
+      - script.execute:
+          id: request_flush
+          half: true
+          limited: true
+  - platform: template
+    name: Auto Lid On
+    icon: mdi:toilet
+    on_press:
+      - logger.log: "Sending Toto 0x9C (auto lid on)"
+      - remote_transmitter.transmit_toto:
+          command: 0x9C
+  - platform: template
+    name: Auto Lid Off
+    icon: mdi:toilet
+    on_press:
+      - logger.log: "Sending Toto 0x5C (auto lid off)"
+      - remote_transmitter.transmit_toto:
+          command: 0x5C

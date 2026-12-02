@@ -1,0 +1,23 @@
+# Seeed Studio XIAO ESP32-C3 on the circuit board in pcb/. Everything but the
+# board and its pins is in common.yaml.
+# Compiles, but has not been run on hardware.
+
+# Flush servo rest position, 0 to 100% of its travel. The lift positions are
+# set from Home Assistant.
+# The direction is 1 or -1: which way the servo turns as the position rises.
+substitutions:
+  flush_rest_position: "0"
+  flush_direction: "-1"
+  ir_transmit_pin: GPIO3  # D1
+  ir_receive_pin: GPIO4  # D2
+  servo_pin: GPIO5  # D3
+  seat_full_flush_pin: GPIO6  # D4
+  seat_half_flush_pin: GPIO7  # D5
+
+packages:
+  common: !include common.yaml
+
+esp32:
+  board: seeed_xiao_esp32c3
+  framework:
+    type: esp-idf
