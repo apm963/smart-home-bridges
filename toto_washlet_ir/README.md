@@ -50,6 +50,45 @@ Do not power the servo from the board's `5V` pin: it draws a couple of amps in b
 
 The LED peaks at roughly 100 mA. The 2N7000 is only guaranteed to switch fully at 4.5 V on the gate, so an individual part may not work from the ESP32's 3.3 V; test one by touching its gate to `3V3` and checking the LED through a phone camera.
 
+## Circuit board
+
+`pcb/` holds a two-layer, through-hole board for the whole circuit, 72 × 54 mm, drawn in KiCad 10. It has not been made or built yet: it passes KiCad's electrical and design rule checks and matches the schematic, and nothing more has been proven.
+
+The board takes a Seeed Studio XIAO ESP32-C3 in place of the dev board above, and runs from one 5 V, 3 A supply. The XIAO goes on two 1×7 sockets, or its own pin headers can be soldered straight into the board. Its USB socket sits flush with the top edge of the board, so a cable's plug clears the board either way. The XIAO ESP32-C6 and ESP32-S3 share the footprint.
+
+The IR LED lies flat and the receiver stands upright, both facing out of the left edge. The config in this folder is still for the ESP32-WROOM dev board; a XIAO needs its own `esp32:` section and these pins.
+
+| Function | XIAO pin | C3 | C6 | S3 |
+|---|---|---|---|---|
+| IR LED drive | D1 | GPIO 3 | GPIO 1 | GPIO 2 |
+| IR receiver | D2 | GPIO 4 | GPIO 2 | GPIO 3 |
+| Servo signal | D3 | GPIO 5 | GPIO 21 | GPIO 4 |
+| Seat full flush | D4 | GPIO 6 | GPIO 22 | GPIO 5 |
+| Seat half flush | D5 | GPIO 7 | GPIO 23 | GPIO 6 |
+
+It differs from the hand-wired circuit in three places: a 1N5817 and 470 µF feed the XIAO's 5 V pin (Seeed requires the diode, and together they carry the XIAO through the servo's dips), the IR LED runs from that same protected rail, and the IR receiver's supply is filtered by 100 Ω and 10 µF, as its datasheet recommends. The filter is optional: a wire link in place of R4 and no C3 gives the hand-wired circuit.
+
+| Ref | Part |
+|---|---|
+| U1 | Seeed Studio XIAO ESP32-C3. Two 1×7 2.54 mm sockets are optional |
+| U2, U3 | PC817C optocoupler, DIP-4 |
+| U4 | TSOP38238 IR receiver |
+| D1 | 1N5817 Schottky diode |
+| D2 | TSAL6200 IR LED, 5 mm, legs bent 90° so it lies flat with its tip at the board edge |
+| Q1 | 2N7000 |
+| R1 | 33 Ω, ¼ W |
+| R2, R3 | 10 kΩ, ¼ W |
+| R4 | 100 Ω, ¼ W |
+| C1 | 1000 µF 16 V electrolytic, 10 mm diameter, 5 mm pitch |
+| C2 | 470 µF 16 V electrolytic, 8 mm diameter, 3.5 mm pitch |
+| C3 | 10 µF leaded ceramic, 5 mm pitch |
+| J1, J2 | 2-way 5.08 mm screw terminal, or wires soldered into the holes |
+| J3 | 1×3 2.54 mm pin header for the servo: GND, +5 V, signal |
+
+To order boards, upload `pcb/toto_washlet_ir-gerbers.zip` to JLCPCB or any other fab: two layers, 1.6 mm, everything else at its default. `pcb/schematic.pdf`, `pcb/board.png` and `pcb/board_top.png` show the schematic and the board without opening KiCad.
+
+J2 pin 1 is the seat port pin that goes positive on a full flush. There is no copper pour around the seat port side of the optocouplers, and nothing on that side connects to the rest of the board.
+
 ## Setup
 
 1. Install ESPHome: `brew install esphome`.
@@ -89,6 +128,7 @@ To see signals that are not Toto frames, set `dump: all` on the receiver.
 
 - `toto_washlet_ir.yaml`: the ESPHome config
 - `secrets.example.yaml`: template for the gitignored `secrets.yaml`
+- `pcb/`: the KiCad project, with Gerbers ready to upload, a schematic PDF and a render of the board
 
 ## Notes
 
