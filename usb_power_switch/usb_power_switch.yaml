@@ -1,0 +1,42 @@
+esphome:
+  name: usb-power-switch
+  friendly_name: USB Power Switch
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+
+# A reboot drops both outputs for a moment, so never reboot just because
+# Home Assistant or Wi-Fi is away.
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: !secret api_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  reboot_timeout: 0s
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# Each pin lights a PC817C, which pulls the gate of an AO3401 low and connects
+# the device's 5V. A pin floats while the board boots, so the device is off
+# until the saved state is restored.
+switch:
+  - platform: gpio
+    name: Microphone
+    icon: mdi:microphone
+    pin: GPIO4
+    restore_mode: RESTORE_DEFAULT_ON
+  - platform: gpio
+    name: Speakers
+    icon: mdi:speaker
+    pin: GPIO5
+    restore_mode: RESTORE_DEFAULT_ON

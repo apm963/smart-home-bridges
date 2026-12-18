@@ -8,7 +8,7 @@ A collection of independent smart home bridge projects, mostly microcontroller s
 - Each project carries its own `README.md`, `sketch.yaml`, and `secrets.example.h`. Nothing is shared between projects.
 - When adding a project, add a row to the table in the root `README.md`.
 - Credentials live in a gitignored `secrets.h`. Never read it into context, print it, or commit it; edit `secrets.example.h` when the set of keys changes and ask the user to update `secrets.h`. The same applies to `mac_media_bridge/config.toml` and its `config.example.toml`.
-- `toto_washlet_ir` is an ESPHome config (`esphome run <file>.yaml --device <port or host>`), with credentials in a gitignored `secrets.yaml`. The same never-read rule applies.
+- `toto_washlet_ir` and `usb_power_switch` are ESPHome configs (`esphome run <file>.yaml --device <port or host>`), with credentials in a gitignored `secrets.yaml`. The same never-read rule applies.
 - `mac_media_bridge` is the other exception to the sketch layout: a Python agent that runs on the Mac under launchd, with its own README covering setup.
 
 ## Building and flashing
