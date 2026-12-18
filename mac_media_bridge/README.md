@@ -1,6 +1,6 @@
 # mac_media_bridge
 
-Puts this Mac's play/pause under Home Assistant control, so a presence automation can pause the music when the room empties and resume it afterwards. A small Python agent watches the Mac's Now Playing state (the one in the menu bar) and shows up in Home Assistant as the "Mac Media" device through MQTT discovery.
+Puts this Mac's play/pause under Home Assistant control, so a presence automation can pause the music when the room empties and resume it afterwards. It also adds a button that puts the Mac to sleep. A small Python agent watches the Mac's Now Playing state (the one in the menu bar) and shows up in Home Assistant as the "Mac Media" device through MQTT discovery.
 
 Not a microcontroller project: it runs on the Mac as a launchd agent.
 
@@ -16,6 +16,7 @@ Not a microcontroller project: it runs on the Mac as a launchd agent.
 | Volume | number | The Mac's system output volume, 0 to 100. Changes made on the Mac show up within 2 s. Not published while the output device has no volume control |
 | Pause for Away | button | Pauses if something is playing, and remembers that it did |
 | Resume from Away | button | Plays only if Pause for Away was what stopped the music and nobody has pressed play since |
+| Sleep | button | Puts the Mac to sleep with `pmset sleepnow`, the same sleep as the Apple menu's Sleep. The device then goes unavailable until the Mac wakes |
 
 The two buttons are meant for a presence automation: press Pause for Away when the room empties and Resume from Away when it is occupied again. Music that was already paused stays paused, and music you paused yourself is not restarted. To never resume automatically, leave the second button out of the automation.
 
@@ -69,5 +70,5 @@ rm ~/Library/LaunchAgents/com.apm963.mac-media-bridge.plist
 
 - **media-control depends on a private macOS framework** (MediaRemote), reached through a workaround since macOS 15.4. A macOS update can break it; `media-control test` says whether it still works.
 - **While incognito media owns Now Playing, the state is frozen** at what it was before, and play and pause commands still go to the incognito media, because macOS routes them to the Now Playing owner. The state catches up at the next event from other media.
-- **Commands are ignored when retained**, so a stale message on the broker cannot start or stop the music when the agent reconnects.
+- **Commands are ignored when retained**, so a stale message on the broker cannot start or stop the music, or put the Mac to sleep, when the agent reconnects.
 - **The device ID comes from the Mac's host name**, so renaming the Mac creates a new device in Home Assistant.

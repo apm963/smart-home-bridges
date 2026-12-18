@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exposes this Mac's Now Playing state and play/pause to Home Assistant over MQTT."""
+"""Exposes this Mac's Now Playing state, play/pause and sleep to Home Assistant over MQTT."""
 
 import json
 import re
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import paho.mqtt.client as mqtt
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 HERE = Path(__file__).resolve().parent
 
 # Chrome reports incognito playback under this title; its events are dropped
@@ -41,6 +41,7 @@ T_PAUSE_AWAY = f"{BASE}/pause_away"
 T_RESUME_AWAY = f"{BASE}/resume_away"
 T_VOLUME = f"{BASE}/volume"
 T_VOLUME_SET = f"{BASE}/volume/set"
+T_SLEEP = f"{BASE}/sleep"
 
 
 def log(msg):
@@ -69,6 +70,14 @@ def osascript(script):
   except (OSError, subprocess.SubprocessError) as e:
     log(f"osascript failed: {e}")
     return ""
+
+
+def sleep_now():
+  try:
+    subprocess.run(["/usr/bin/pmset", "sleepnow"], check=True, timeout=5,
+                   capture_output=True)
+  except (OSError, subprocess.SubprocessError) as e:
+    log(f"pmset sleepnow failed: {e}")
 
 
 def read_volume():
@@ -126,6 +135,11 @@ def publish_discovery(client):
       "icon": "mdi:play-circle-outline",
       "command_topic": T_RESUME_AWAY,
     },
+    "button/sleep": {
+      "name": "Sleep",
+      "icon": "mdi:power-sleep",
+      "command_topic": T_SLEEP,
+    },
   }
   for key, config in entities.items():
     component, object_id = key.split("/")
@@ -146,7 +160,7 @@ def on_connect(client, userdata, flags, reason_code, properties):
   log("MQTT connected")
   publish_discovery(client)
   client.subscribe([(T_PLAYING_SET, 0), (T_PAUSE_AWAY, 0), (T_RESUME_AWAY, 0),
-                    (T_VOLUME_SET, 0)])
+                    (T_VOLUME_SET, 0), (T_SLEEP, 0)])
   client.publish(T_STATUS, "online", retain=True)
   publish_state(client)
 
@@ -159,7 +173,7 @@ def on_message(client, userdata, msg):
   global away_paused
   payload = msg.payload.decode(errors="replace")
   if msg.retain:
-    return  # a stale command must not start or stop the music
+    return  # a stale command must not start or stop the music, or sleep the Mac
   if msg.topic == T_PLAYING_SET:
     log(f"Command: playing {payload}")
     media("play" if payload == "ON" else "pause")
@@ -184,6 +198,9 @@ def on_message(client, userdata, msg):
       return
     log(f"Command: volume {level}")
     osascript(f"set volume output volume {level}")
+  elif msg.topic == T_SLEEP:
+    log("Command: sleep")
+    sleep_now()
 
 
 # ---------- Volume ----------
