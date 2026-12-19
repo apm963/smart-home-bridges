@@ -37,11 +37,15 @@ struct Zone {
   bool fading = false;
   float fadeFrom = 0;  // output level (0 to 1) when the fade began
   uint32_t fadeStart = 0;
+  // Blend towards the colour above
+  bool colorFading = false;
+  uint8_t colorFrom[3] = {};  // colour showing when the blend began
+  uint32_t colorFadeStart = 0;
 };
 Zone zones[QCK_ZONES];
 
 #define RESTORE_WINDOW_MS 2000  // after MQTT connects, retained commands restore the state: no fades
-uint16_t transitionMs = 750;    // on/off and brightness fade time, 0 = instant
+uint16_t transitionMs = 750;    // on/off, brightness and colour fade time, 0 = instant
 bool mqttSeen = false;
 uint32_t mqttConnectedAt = 0;
 
@@ -99,13 +103,20 @@ void shiftHue(const uint8_t in[3], float turns, uint8_t out[3]) {
   for (int c = 0; c < 3; c++) out[c] = lo + (uint8_t)(pure[c] * (hi - lo) / 255.0f + 0.5f);
 }
 
+// Colour a zone is showing right now: its own, or part-way there from the previous one during a blend
+void zoneColor(int i, uint8_t out[3]) {
+  const uint8_t target[3] = { zones[i].color.red, zones[i].color.green, zones[i].color.blue };
+  uint32_t elapsed = millis() - zones[i].colorFadeStart;
+  if (zones[i].colorFading && elapsed >= transitionMs) zones[i].colorFading = false;
+  for (int c = 0; c < 3; c++) {
+    if (zones[i].colorFading) out[c] = (uint8_t)(zones[i].colorFrom[c] + (target[c] - zones[i].colorFrom[c]) * (float)elapsed / transitionMs + 0.5f);
+    else out[c] = target[c];
+  }
+}
+
 // The colours the palette effects move through, built from the two lights' colours. Returns the count.
 int buildPalette(uint8_t palette[PALETTE_MAX][3]) {
-  for (int i = 0; i < QCK_ZONES; i++) {
-    palette[i][0] = zones[i].color.red;
-    palette[i][1] = zones[i].color.green;
-    palette[i][2] = zones[i].color.blue;
-  }
+  for (int i = 0; i < QCK_ZONES; i++) zoneColor(i, palette[i]);
   if (effect != EffectPalette) return 2;
   // Each extra colour is a neighbour of one chosen colour, on the side facing away from the other,
   // so the palette widens the chosen range instead of filling the gap between the two
@@ -146,6 +157,15 @@ void startFade(int i) {
   zones[i].fading = transitionMs > 0 && !restoring;
 }
 
+// Call just before changing a zone's colour: the change then blends in from the colour showing now.
+// A dark zone takes the new colour at once, so it fades up in it.
+void startColorFade(int i) {
+  bool restoring = !mqttSeen || millis() - mqttConnectedAt < RESTORE_WINDOW_MS;
+  zoneColor(i, zones[i].colorFrom);
+  zones[i].colorFadeStart = millis();
+  zones[i].colorFading = transitionMs > 0 && !restoring && zoneLevel(i) > 0;
+}
+
 // Realtime override: zone colours sent over DDP (UDP 4048, what WLED also accepts), one RGB pixel per zone.
 // They are shown as they are, over whatever Home Assistant has set, which comes back when the frames stop.
 #define DDP_PORT 4048
@@ -165,8 +185,9 @@ void pushColors() {
   uint8_t rgb[QCK_ZONES][3] = {};
   for (int i = 0; i < QCK_ZONES; i++) {
     float level = zoneLevel(i);
+    uint8_t color[3];
+    zoneColor(i, color);
     if (level <= 0) continue;
-    uint8_t color[3] = { zones[i].color.red, zones[i].color.green, zones[i].color.blue };
     if (effect == EffectCycle) hueToRgb(effectPhase, color);                       // replaces the zone's colour
     else if (effect == EffectBreathe) level *= (1 - cosf(effectPhase * TWO_PI)) / 2;  // fades the zone's colour out and in
     else if (paletteSize) paletteColor(palette, paletteSize, effectPhase * paletteSize + i, color);  // each zone one colour ahead of the last
@@ -214,6 +235,7 @@ void onBrightness(uint8_t brightness, HALight* sender) {
 }
 
 void onColor(HALight::RGBColor color, HALight* sender) {
+  startColorFade(sender - lights);
   zones[sender - lights].color = color;
   sender->setRGBColor(color);
   pushColors();
@@ -264,7 +286,7 @@ void setup() {
   device.setName("QcK Prism");
   device.setManufacturer("SteelSeries");
   device.setModel("QcK Prism Cloth");
-  device.setSoftwareVersion("0.7.0");
+  device.setSoftwareVersion("0.8.0");
   device.enableSharedAvailability();
   device.enableLastWill();  // HA marks entities unavailable if the board drops
 
@@ -351,7 +373,7 @@ void loop() {
   static uint32_t lastFrame = 0;
   uint32_t elapsed = millis() - lastFrame;
   bool animating = effect != EffectNone;
-  for (int i = 0; i < QCK_ZONES; i++) animating |= zones[i].fading;
+  for (int i = 0; i < QCK_ZONES; i++) animating |= zones[i].fading || zones[i].colorFading;
   if (animating && elapsed >= EFFECT_FRAME_MS) {
     lastFrame += elapsed;
     if (elapsed > 1000) elapsed = 0;  // first frame, or the loop was stalled: do not jump ahead
