@@ -6,13 +6,16 @@
 # An end device. With router: true it would also relay for other devices.
 zigbee:
 
-# Zigbee has no button, so each one is a switch that turns itself back off.
+# Zigbee has no button, so a flush is a switch that turns itself back off.
+# "report: enable" makes the board send each change itself, so Home Assistant
+# sees the switch go back off whatever reporting the coordinator set up.
 switch:
   - platform: template
     id: full_flush_switch
     name: Full Flush
     icon: mdi:waves-arrow-up
     cluster: on_off
+    report: enable
     optimistic: true
     turn_on_action:
       - script.execute:
@@ -26,6 +29,7 @@ switch:
     name: Half Flush
     icon: mdi:waves
     cluster: on_off
+    report: enable
     optimistic: true
     turn_on_action:
       - script.execute:
@@ -34,27 +38,22 @@ switch:
           limited: true
       - delay: 1s
       - switch.turn_off: half_flush_switch
+  # One switch for both lid commands. It only remembers the last command sent,
+  # so it can disagree with the Washlet: switch it again if it does. Nothing is
+  # sent at boot.
   - platform: template
-    id: auto_lid_on_switch
-    name: Auto Lid On
+    id: auto_lid_switch
+    name: Auto Lid
     icon: mdi:toilet
     cluster: on_off
+    report: enable
     optimistic: true
+    restore_mode: DISABLED
     turn_on_action:
       - logger.log: "Sending Toto 0x9C (auto lid on)"
       - remote_transmitter.transmit_toto:
           command: 0x9C
-      - delay: 1s
-      - switch.turn_off: auto_lid_on_switch
-  - platform: template
-    id: auto_lid_off_switch
-    name: Auto Lid Off
-    icon: mdi:toilet
-    cluster: on_off
-    optimistic: true
-    turn_on_action:
+    turn_off_action:
       - logger.log: "Sending Toto 0x5C (auto lid off)"
       - remote_transmitter.transmit_toto:
           command: 0x5C
-      - delay: 1s
-      - switch.turn_off: auto_lid_off_switch

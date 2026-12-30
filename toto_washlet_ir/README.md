@@ -162,7 +162,7 @@ Home Assistant ties the device to the board's MAC address, so after a swap the e
 
 ### Zigbee
 
-`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. All four switches and the flush settings work from Home Assistant, and so do the seat's own flush buttons.
+`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. The flush and lid switches and the flush settings work from Home Assistant, and so do the seat's own flush buttons.
 
 1. Install ESPHome as above. No `secrets.yaml` is needed.
 
@@ -176,7 +176,7 @@ Home Assistant ties the device to the board's MAC address, so after a swap the e
 
 It differs from the Wi-Fi version in three ways:
 
-- **Switches, not buttons:** Zigbee has no button, so Full Flush, Half Flush, Auto Lid On and Auto Lid Off are switches that turn themselves back off after a second. ZHA names all four just "Switch": they come in that order, so rename them in Home Assistant.
+- **Switches, not buttons:** Zigbee has no button. Full Flush and Half Flush are switches that turn themselves back off after a second. Auto Lid is one switch that sends the on command when turned on and the off command when turned off; it only remembers the last command sent, so it can disagree with the Washlet. ZHA names all three just "Switch": they come in that order, so rename them in Home Assistant.
 - **No ESPHome device:** it joins as a Zigbee device with new entities, so it does not take over from a Wi-Fi board in Home Assistant, and automations have to be pointed at the new entities.
 - **An end device:** it does not relay for other Zigbee devices unless `router: true` is set in `zigbee.yaml`.
 
