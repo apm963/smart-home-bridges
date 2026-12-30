@@ -7,15 +7,19 @@
 zigbee:
 
 # Zigbee has no button, so a flush is a switch that turns itself back off.
-# "report: enable" makes the board send each change itself, so Home Assistant
-# sees the switch go back off whatever reporting the coordinator set up.
+# ZHA shows every switch as just "Switch", so each has a fixed endpoint to tell
+# them apart: 3 Full Flush, 4 Half Flush, 5 Auto Lid, 6 Auto Flush.
+# "report: force" makes the board send each change itself. Without it Home
+# Assistant only hears of a change the coordinator asked to be told about,
+# which ZHA does for switches but not for numbers.
 switch:
   - platform: template
     id: full_flush_switch
     name: Full Flush
     icon: mdi:waves-arrow-up
     cluster: on_off
-    report: enable
+    endpoint: 3
+    report: force
     optimistic: true
     turn_on_action:
       - script.execute:
@@ -29,7 +33,8 @@ switch:
     name: Half Flush
     icon: mdi:waves
     cluster: on_off
-    report: enable
+    endpoint: 4
+    report: force
     optimistic: true
     turn_on_action:
       - script.execute:
@@ -38,22 +43,30 @@ switch:
           limited: true
       - delay: 1s
       - switch.turn_off: half_flush_switch
-  # One switch for both lid commands. It only remembers the last command sent,
-  # so it can disagree with the Washlet: switch it again if it does. Nothing is
-  # sent at boot.
-  - platform: template
-    id: auto_lid_switch
-    name: Auto Lid
-    icon: mdi:toilet
+  # The settings in common.yaml, with the Zigbee options they need here.
+  - id: !extend auto_lid_switch
     cluster: on_off
-    report: enable
-    optimistic: true
-    restore_mode: DISABLED
-    turn_on_action:
-      - logger.log: "Sending Toto 0x9C (auto lid on)"
-      - remote_transmitter.transmit_toto:
-          command: 0x9C
-    turn_off_action:
-      - logger.log: "Sending Toto 0x5C (auto lid off)"
-      - remote_transmitter.transmit_toto:
-          command: 0x5C
+    endpoint: 5
+    report: force
+  - id: !extend auto_flush_switch
+    cluster: on_off
+    endpoint: 6
+    report: force
+
+number:
+  - id: !extend water_temperature
+    report: force
+  - id: !extend seat_temperature
+    report: force
+  - id: !extend drying_temperature
+    report: force
+  - id: !extend auto_energy_saver
+    report: force
+  - id: !extend timer_energy_saver
+    report: force
+  - id: !extend send_code
+    report: force
+
+sensor:
+  - id: !extend last_code
+    report: force

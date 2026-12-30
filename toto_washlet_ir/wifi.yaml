@@ -31,17 +31,3 @@ button:
           id: request_flush
           half: true
           limited: true
-  - platform: template
-    name: Auto Lid On
-    icon: mdi:toilet
-    on_press:
-      - logger.log: "Sending Toto 0x9C (auto lid on)"
-      - remote_transmitter.transmit_toto:
-          command: 0x9C
-  - platform: template
-    name: Auto Lid Off
-    icon: mdi:toilet
-    on_press:
-      - logger.log: "Sending Toto 0x5C (auto lid off)"
-      - remote_transmitter.transmit_toto:
-          command: 0x5C

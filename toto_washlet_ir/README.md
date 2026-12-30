@@ -22,10 +22,23 @@ Unlike the other projects here, this one is an [ESPHome](https://esphome.io/) co
 | Flush Cooldown | number | How long after a flush before Home Assistant can start another: 5 to 600 s, default 60 s |
 | Seat Full Flush | binary sensor | On while the seat signals a full flush; starts one |
 | Seat Half Flush | binary sensor | On while the seat signals a half flush; starts one |
-| Auto Lid On | button | Sends Toto command `0x9C` |
-| Auto Lid Off | button | Sends Toto command `0x5C` |
+| Auto Lid | switch | Sends `0x9C` for on and `0x5C` for off |
+| Auto Flush | switch | Sends `0xDC` for on and `0x3C` for off |
+| Warm Water Temperature | number | 0 (off) to 5. Sends the temperature frame |
+| Seat Temperature | number | 0 (off) to 5. The same frame carries both temperatures |
+| Drying Temperature | number | 1 to 5 |
+| Auto Energy Saver | number | 0 off, 1 Auto energy saver, 2 Auto energy saver+ |
+| Timer Energy Saver | number | Hours: 0 (off), 6 or 9 |
+| Send Code | number | Sends any frame, see below |
+| Last Code | sensor | The last frame heard, from the remote or the board itself, then back to 0 |
 
-The remote's single "auto lid open" button alternates between these two codes, so Home Assistant gets a definite on and off. Infrared is one-way: a press cannot confirm the Washlet received it.
+On Zigbee the two flush buttons are switches that turn themselves back off, as Zigbee has no button.
+
+Infrared is one-way, so the board cannot ask the Washlet for its settings. The switches and numbers above hold the last value sent, and the receiver keeps them in step with the Washlet's own remote: a press there that the board hears updates the matching entity. A press it does not hear leaves that entity wrong until the setting is next changed.
+
+Send Code covers everything else in [Remote codes](#remote-codes). Its value read as four hex digits is `rc_code_1`, `rc_code_2` and the two-digit command: `0x000E` (14) opens or closes the lid, and `0x2C80` (11392) is a rear wash at pressure 3 and position 3. A button that sends two frames, like Stop, takes two writes. Last Code packs what it hears the same way, so Home Assistant can react to any button on the remote.
+
+The settings, Send Code and Last Code were tested on the Zigbee build. The Wi-Fi builds compile with them but have not been run since they were added.
 
 A full flush only has to knock the flapper open, so its hold is short. A half flush holds the flapper part way up, like a partial press of the handle, and lets water through for as long as it is held. The number entities are kept across reboots. With the default servo range, 1% of travel is about 2.4°.
 
@@ -162,7 +175,7 @@ Home Assistant ties the device to the board's MAC address, so after a swap the e
 
 ### Zigbee
 
-`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. The flush and lid switches and the flush settings work from Home Assistant, and so do the seat's own flush buttons.
+`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. Every entity was used from Home Assistant, the seat's own flush buttons work, and presses on the Washlet's remote showed up on the switches and numbers within a second.
 
 1. Install ESPHome as above. No `secrets.yaml` is needed.
 
@@ -176,7 +189,7 @@ Home Assistant ties the device to the board's MAC address, so after a swap the e
 
 It differs from the Wi-Fi version in three ways:
 
-- **Switches, not buttons:** Zigbee has no button. Full Flush and Half Flush are switches that turn themselves back off after a second. Auto Lid is one switch that sends the on command when turned on and the off command when turned off; it only remembers the last command sent, so it can disagree with the Washlet. ZHA names all three just "Switch": they come in that order, so rename them in Home Assistant.
+- **Switches, not buttons:** Zigbee has no button, so Full Flush and Half Flush are switches that turn themselves back off after a second. ZHA names every switch just "Switch", so each has a fixed endpoint to tell them apart when renaming them in Home Assistant: 3 Full Flush, 4 Half Flush, 5 Auto Lid, 6 Auto Flush. The numbers and the sensor arrive with their names.
 - **No ESPHome device:** it joins as a Zigbee device with new entities, so it does not take over from a Wi-Fi board in Home Assistant, and automations have to be pointed at the new entities.
 - **An end device:** it does not relay for other Zigbee devices unless `router: true` is set in `zigbee.yaml`.
 
@@ -184,7 +197,7 @@ To go back to Wi-Fi, flash the Wi-Fi file over USB.
 
 ## Remote codes
 
-Every button on the S7A's remote, captured with the board's receiver on 2026-12-29 and written the way ESPHome logs them. A field that is not given is `0x0`. Only Auto open/close has been sent from the board: the rest are what the remote sends, and replaying them is untested. The button names are the ones in [Toto's manual](https://www.totousa.com/filemanager_uploads/product_assets/OwnersManual/D07G50_SW4725_SW4735_EN_IM.pdf) (pages 22 to 25).
+Every button on the S7A's remote, captured with the board's receiver on 2026-12-29 and written the way ESPHome logs them. A field that is not given is `0x0`. Sent back from the board, the Washlet obeyed every one that was tried: Stop, both open/close buttons, Auto open/close, Auto flushing and the temperature frame. The rest were not tried. The button names are the ones in [Toto's manual](https://www.totousa.com/filemanager_uploads/product_assets/OwnersManual/D07G50_SW4725_SW4735_EN_IM.pdf) (pages 22 to 25).
 
 | Button | `command` | Notes |
 |---|---|---|
@@ -253,8 +266,9 @@ To see signals that are not Toto frames, set `dump: all` on the receiver.
 - `toto_washlet_ir_xiao_c6.yaml`: the same for a XIAO ESP32-C6; ran on the built board
 - `toto_washlet_ir_xiao_c6_zigbee.yaml`: the XIAO ESP32-C6 on Zigbee in place of Wi-Fi; runs on the built board
 - `common.yaml`: the device itself, shared by all of them; each board file only sets the board and its pins and picks a radio
-- `wifi.yaml`: Wi-Fi, the ESPHome API and the Home Assistant buttons
+- `wifi.yaml`: Wi-Fi, the ESPHome API and the flush buttons
 - `zigbee.yaml`: Zigbee, with switches in place of the buttons
+- `toto_codes.h`: the level values the temperature frames use
 - `secrets.example.yaml`: template for the gitignored `secrets.yaml`
 - `pcb/`: the KiCad project, with Gerbers ready to upload, a schematic PDF and a render of the board
 - `enclosure/`: the printable case, as OpenSCAD source and STL files

@@ -7,6 +7,8 @@
 esphome:
   name: toto-washlet-ir
   friendly_name: Toto Washlet
+  includes:
+    - toto_codes.h
   # A reset in the middle of a flush would leave the flapper held open.
   on_boot:
     priority: -100
@@ -25,6 +27,52 @@ remote_receiver:
       input: true
       pullup: true
   dump: toto
+  # A press on the Washlet's own remote keeps the settings below in step. The
+  # board hears its own sends too, which changes nothing.
+  on_toto:
+    then:
+      - lambda: |-
+          const uint8_t r1 = x.rc_code_1, r2 = x.rc_code_2, c = x.command;
+          id(last_code).publish_state((r1 << 12) | (r2 << 8) | c);
+          id(clear_last_code).execute();
+          auto sync = [](number::Number *n, int v) {
+            if (v < 0 || n->state == v) return;
+            id(from_remote) = true;
+            auto call = n->make_call();
+            call.set_value(v);
+            call.perform();
+            id(from_remote) = false;
+          };
+          switch (c) {
+            case 0x9C: id(auto_lid_on) = true; break;
+            case 0x5C: id(auto_lid_on) = false; break;
+            case 0xDC: id(auto_flush_on) = true; break;
+            case 0x3C: id(auto_flush_on) = false; break;
+            case 0xB4: sync(id(auto_energy_saver), 0); break;
+            case 0x34: sync(id(auto_energy_saver), 1); break;
+            case 0x2A: sync(id(auto_energy_saver), 2); break;
+            case 0x68: sync(id(timer_energy_saver), r1 == 0x6 ? 6 : r1 == 0x9 ? 9 : r1 == 0x0 ? 0 : -1); break;
+            case 0xEC:
+              sync(id(water_temperature), toto_level(TOTO_TEMP, 0, r1));
+              sync(id(seat_temperature), toto_level(TOTO_TEMP, 0, r2));
+              break;
+            case 0x1C: sync(id(drying_temperature), toto_level(TOTO_DRY, 1, r1)); break;
+          }
+
+globals:
+  # Set while a number is being changed to match the remote, so that the
+  # change is not sent back out.
+  - id: from_remote
+    type: bool
+    initial_value: "false"
+  - id: auto_lid_on
+    type: bool
+    restore_value: true
+    initial_value: "false"
+  - id: auto_flush_on
+    type: bool
+    restore_value: true
+    initial_value: "false"
 
 # TSAL6200 through a 2N7000
 remote_transmitter:
@@ -94,6 +142,13 @@ script:
     mode: restart
     then:
       - delay: !lambda "return id(flush_cooldown).state * 1000;"
+  # Last Code goes back to 0 after each press, so the same button twice in a
+  # row is seen twice.
+  - id: clear_last_code
+    mode: restart
+    then:
+      - delay: 500ms
+      - lambda: "id(last_code).publish_state(0);"
 
 # The seat's flush port gives 25V for a second: one polarity for a full flush,
 # the other for a half flush. Two PC817C with their LEDs back to back turn that
@@ -197,3 +252,164 @@ number:
     initial_value: 60
     optimistic: true
     restore_value: true
+  # The Washlet's settings. Setting one sends its code, and so does nothing
+  # else: the value here is only the last one sent or seen from the remote, as
+  # infrared is one-way. 0 is off for the temperatures and the energy savers.
+  - platform: template
+    id: water_temperature
+    name: Warm Water Temperature
+    icon: mdi:thermometer-water
+    min_value: 0
+    max_value: 5
+    step: 1
+    initial_value: 3
+    optimistic: true
+    restore_value: true
+    set_action:
+      - if:
+          condition:
+            lambda: "return !id(from_remote);"
+          then:
+            - remote_transmitter.transmit_toto:
+                command: 0xEC
+                rc_code_1: !lambda "return TOTO_TEMP[(int) x];"
+                rc_code_2: !lambda "return TOTO_TEMP[(int) id(seat_temperature).state];"
+  - platform: template
+    id: seat_temperature
+    name: Seat Temperature
+    icon: mdi:thermometer
+    min_value: 0
+    max_value: 5
+    step: 1
+    initial_value: 3
+    optimistic: true
+    restore_value: true
+    set_action:
+      - if:
+          condition:
+            lambda: "return !id(from_remote);"
+          then:
+            - remote_transmitter.transmit_toto:
+                command: 0xEC
+                rc_code_1: !lambda "return TOTO_TEMP[(int) id(water_temperature).state];"
+                rc_code_2: !lambda "return TOTO_TEMP[(int) x];"
+  - platform: template
+    id: drying_temperature
+    name: Drying Temperature
+    icon: mdi:hair-dryer
+    min_value: 1
+    max_value: 5
+    step: 1
+    initial_value: 3
+    optimistic: true
+    restore_value: true
+    set_action:
+      - if:
+          condition:
+            lambda: "return !id(from_remote);"
+          then:
+            - remote_transmitter.transmit_toto:
+                command: 0x1C
+                rc_code_1: !lambda "return TOTO_DRY[(int) x];"
+  # 1 is Auto energy saver, 2 is Auto energy saver+
+  - platform: template
+    id: auto_energy_saver
+    name: Auto Energy Saver
+    icon: mdi:leaf
+    min_value: 0
+    max_value: 2
+    step: 1
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    set_action:
+      - if:
+          condition:
+            lambda: "return !id(from_remote);"
+          then:
+            - remote_transmitter.transmit_toto:
+                command: !lambda "return x < 0.5f ? 0xB4 : x < 1.5f ? 0x34 : 0x2A;"
+  # Hours: the Washlet has 6 and 9. Anything else is sent as the nearer one.
+  - platform: template
+    id: timer_energy_saver
+    name: Timer Energy Saver
+    icon: mdi:timer-outline
+    unit_of_measurement: h
+    min_value: 0
+    max_value: 9
+    step: 3
+    initial_value: 0
+    optimistic: true
+    restore_value: true
+    set_action:
+      - if:
+          condition:
+            lambda: "return !id(from_remote);"
+          then:
+            - remote_transmitter.transmit_toto:
+                command: 0x68
+                rc_code_1: !lambda "return x < 1.5f ? 0x0 : x < 7.5f ? 0x6 : 0x9;"
+  # Sends any frame: the value in hex is rc_code_1, rc_code_2 and the command,
+  # so 0x2C80 (11392) is a rear wash at pressure 3, position 3. The README
+  # lists the codes. It goes back to 0 once sent.
+  - platform: template
+    id: send_code
+    name: Send Code
+    icon: mdi:remote
+    min_value: 0
+    max_value: 65535
+    step: 1
+    initial_value: 0
+    optimistic: true
+    set_action:
+      - logger.log:
+          format: "Sending Toto 0x%04X"
+          args: ["(int) x"]
+      - remote_transmitter.transmit_toto:
+          rc_code_1: !lambda "return ((int) x >> 12) & 0xF;"
+          rc_code_2: !lambda "return ((int) x >> 8) & 0xF;"
+          command: !lambda "return (int) x & 0xFF;"
+      - delay: 1s
+      - lambda: "id(send_code).publish_state(0);"
+
+# One switch for each on/off setting. It shows the last command sent or seen
+# from the remote, and nothing is sent at boot.
+switch:
+  - platform: template
+    id: auto_lid_switch
+    name: Auto Lid
+    icon: mdi:toilet
+    restore_mode: DISABLED
+    lambda: "return id(auto_lid_on);"
+    turn_on_action:
+      - lambda: "id(auto_lid_on) = true;"
+      - remote_transmitter.transmit_toto:
+          command: 0x9C
+    turn_off_action:
+      - lambda: "id(auto_lid_on) = false;"
+      - remote_transmitter.transmit_toto:
+          command: 0x5C
+  - platform: template
+    id: auto_flush_switch
+    name: Auto Flush
+    icon: mdi:autorenew
+    restore_mode: DISABLED
+    lambda: "return id(auto_flush_on);"
+    turn_on_action:
+      - lambda: "id(auto_flush_on) = true;"
+      - remote_transmitter.transmit_toto:
+          command: 0xDC
+    turn_off_action:
+      - lambda: "id(auto_flush_on) = false;"
+      - remote_transmitter.transmit_toto:
+          command: 0x3C
+
+# The last frame heard, from the remote or from the board itself, packed like
+# Send Code. 0 between presses.
+sensor:
+  - platform: template
+    id: last_code
+    name: Last Code
+    icon: mdi:remote
+    accuracy_decimals: 0
+    update_interval: never
