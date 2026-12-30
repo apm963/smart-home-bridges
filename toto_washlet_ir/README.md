@@ -182,6 +182,56 @@ It differs from the Wi-Fi version in three ways:
 
 To go back to Wi-Fi, flash the Wi-Fi file over USB.
 
+## Remote codes
+
+Every button on the S7A's remote, captured with the board's receiver on 2026-12-29 and written the way ESPHome logs them. A field that is not given is `0x0`. Only Auto open/close has been sent from the board: the rest are what the remote sends, and replaying them is untested. The button names are the ones in [Toto's manual](https://www.totousa.com/filemanager_uploads/product_assets/OwnersManual/D07G50_SW4725_SW4735_EN_IM.pdf) (pages 22 to 25).
+
+| Button | `command` | Notes |
+|---|---|---|
+| Power | `0xA3` | The same for on and off. The manual says to hold it for 3 seconds |
+| Stop | `0xDA`, then `0x00` | Two frames per press. The `0xDA` has `rc_code_1` and `rc_code_2` both `0xA`, whatever the settings are |
+| Rear washing | `0x80` | Carries the pressure and wand position, see below |
+| Rear soft washing | `0xA8` | Second press of the same button. Carries them too |
+| Front washing | `0x40` | Carries them too |
+| Wide front washing | `0x91` | Second press of the same button. Carries them too |
+| Warm air drying | `0xC0` | |
+| Pulsating washing | `0xE0` | The same on every press |
+| Oscillating washing | `0x60`, then `0x10` | Two frames per press, the same on every press |
+| Power deodorizer | `0x7C` | The same on every press |
+| Wand CLEAN (front) | `0x11` | |
+| Full flush | `0xB0` | |
+| Light flush | `0x88` | |
+| Unnamed button between Light flush and the seat button | `0xB6` | Not in the manual |
+| Opening and closing the toilet seat | `0xF6` | The same for open and close |
+| Opening and closing the toilet lid | `0x0E` | The same for open and close |
+| Wand cleaning (back) | `0x74` | |
+| Manual spray | `0x59` | |
+| Toilet scrub | `0x12` | The manual says the S7A does not use it |
+| Auto clean | `0x3D` | The manual says the S7A does not use it |
+| Auto open/close | `0x9C` on, `0x5C` off | |
+| Auto flushing | `0xDC` on, `0x3C` off | |
+| Auto energy saver | `0x34` saver, `0x2A` saver+, `0xB4` off | |
+| Setting confirmation | none | Only lights the remote |
+| The two blank buttons on the back | none | |
+
+The remote keeps the settings itself and sends the level it has moved to, not "up" or "down":
+
+| Button | `command` | Field | Values |
+|---|---|---|---|
+| Warm water temperature | `0xEC` | `rc_code_1` | off `0x0`, 1 `0x8`, 2 `0xA`, 3 `0x1`, 4 `0x9`, 5 `0xD` |
+| Toilet seat temperature | `0xEC` | `rc_code_2` | The same values. One frame carries both temperatures |
+| Drying air temperature | `0x1C` | `rc_code_1` | 1 `0x8`, 2 `0x4`, 3 `0xC`, 4 `0x2`, 5 `0xA`. It has no off |
+| Water pressure | `0x20` | `rc_code_1` | 1 `0x4`, 2 `0xC`, 3 `0x2`, 4 `0xA`, 5 `0x6` |
+| Wand position | `0xA0` | `rc_code_2` | 1 `0x8`, 2 `0x4`, 3 `0xC`, 4 `0x2`, 5 `0xA`. [▼] lowers the number and draws the wand back toward the tank; [▲] moves it toward the front |
+| Timer energy saver | `0x68` | `rc_code_1` | 6 hours `0x6`, 9 hours `0x9`, off `0x0` |
+| Personal setting | `0xD5` | `rc_code_1` | Person 1 `0x0`, 2 `0x4`, 3 `0xC`, 4 `0x2`. Two more frames follow, see below |
+
+- **The wash commands carry the pressure and position:** `rc_code_1` is the pressure and `rc_code_2` the wand position, with the values above. `0x80` with `0x2` and `0xC` is a rear wash at pressure 3, position 3.
+- **Personal setting sends three frames:** `0xD5` with the person, then `0x95` with that person's pressure in `rc_code_1` and wand position in `rc_code_2`, then `0x55` with their warm water temperature in `rc_code_1`, all with the values above. This was checked by saving pressure 5, position 1 and water level 1 to person 4, which then sent `0x95` with `0x6` and `0x8`, and `0x55` with `0x8`, while the other three kept the defaults.
+- **The remote forgets pressure and position:** both go back to 3 once it has been left alone, seen here within six and a half minutes. The manual gives 5 minutes at most, and has a setting that keeps them (page 44).
+- **A first press can be silent:** on the buttons with lights on the back, a press while the lights are dark only lights them. Pressure and wand position send on every press, and a press at either end sends the end value again.
+- **`0xCE` is unexplained:** it followed Stop in two earlier captures and came from no button in this one.
+
 ## Learning more codes
 
 With the receiver connected, point the Washlet's remote at it and press a button while reading the log. Each press prints lines like:
@@ -192,7 +242,7 @@ Received Toto data: rc_code_1=0x0, rc_code_2=0x0, command=0x9C
 
 Add a button with `remote_transmitter.transmit_toto` and that command. The remote sends each frame three times, and so does ESPHome by default.
 
-Stop sends three different frames in a row (`rc_code_1=0xA, rc_code_2=0xA, command=0xDA`, then `command=0x00`, then `command=0xCE`), seen in two separate captures. Which of them is needed has not been worked out, and it has not been replayed.
+Every button on the S7A's remote is already listed under [Remote codes](#remote-codes).
 
 To see signals that are not Toto frames, set `dump: all` on the receiver.
 
