@@ -1,6 +1,6 @@
 # Seeed Studio XIAO ESP32-C6 on the circuit board in pcb/. Everything but the
-# board and its pins is in common.yaml.
-# Runs on the built board, on the XIAO's onboard antenna.
+# board and its pins is in common.yaml and wifi.yaml.
+# Ran on the built board, with a weak signal: see Radio range in the README.
 
 # Flush servo rest position, 0 to 100% of its travel. The lift positions are
 # set from Home Assistant.
@@ -16,8 +16,21 @@ substitutions:
 
 packages:
   common: !include common.yaml
+  wifi: !include wifi.yaml
 
 esp32:
   board: seeed_xiao_esp32c6
   framework:
     type: esp-idf
+
+# The XIAO's antenna switch: GPIO3 low powers it and GPIO14 low selects the
+# onboard antenna. Seeed's Arduino core sets both at start-up and ESPHome does
+# not, so it is done here. A gpio output starts low. For an antenna on the
+# U.FL socket, add "inverted: true" to GPIO14.
+output:
+  - platform: gpio
+    id: antenna_switch_power
+    pin: GPIO3
+  - platform: gpio
+    id: antenna_select
+    pin: GPIO14

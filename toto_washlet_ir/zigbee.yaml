@@ -1,0 +1,60 @@
+# Zigbee in place of Wi-Fi, for where the Wi-Fi signal is poor and a Zigbee
+# router is near. ESP32-C6 only. There is no ESPHome API: updates and logs go
+# over USB, and the device joins Home Assistant through ZHA or Zigbee2MQTT.
+# The seat inputs and the flush settings come across as they are.
+
+# An end device. With router: true it would also relay for other devices.
+zigbee:
+
+# Zigbee has no button, so each one is a switch that turns itself back off.
+switch:
+  - platform: template
+    id: full_flush_switch
+    name: Full Flush
+    icon: mdi:waves-arrow-up
+    cluster: on_off
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: request_flush
+          half: false
+          limited: true
+      - delay: 1s
+      - switch.turn_off: full_flush_switch
+  - platform: template
+    id: half_flush_switch
+    name: Half Flush
+    icon: mdi:waves
+    cluster: on_off
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: request_flush
+          half: true
+          limited: true
+      - delay: 1s
+      - switch.turn_off: half_flush_switch
+  - platform: template
+    id: auto_lid_on_switch
+    name: Auto Lid On
+    icon: mdi:toilet
+    cluster: on_off
+    optimistic: true
+    turn_on_action:
+      - logger.log: "Sending Toto 0x9C (auto lid on)"
+      - remote_transmitter.transmit_toto:
+          command: 0x9C
+      - delay: 1s
+      - switch.turn_off: auto_lid_on_switch
+  - platform: template
+    id: auto_lid_off_switch
+    name: Auto Lid Off
+    icon: mdi:toilet
+    cluster: on_off
+    optimistic: true
+    turn_on_action:
+      - logger.log: "Sending Toto 0x5C (auto lid off)"
+      - remote_transmitter.transmit_toto:
+          command: 0x5C
+      - delay: 1s
+      - switch.turn_off: auto_lid_off_switch

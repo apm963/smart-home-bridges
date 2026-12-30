@@ -1,5 +1,5 @@
 # Seeed Studio XIAO ESP32-C3 on the circuit board in pcb/. Everything but the
-# board and its pins is in common.yaml.
+# board and its pins is in common.yaml and wifi.yaml.
 # Compiles, but has not been run on hardware.
 
 # Flush servo rest position, 0 to 100% of its travel. The lift positions are
@@ -16,6 +16,7 @@ substitutions:
 
 packages:
   common: !include common.yaml
+  wifi: !include wifi.yaml
 
 esp32:
   board: seeed_xiao_esp32c3

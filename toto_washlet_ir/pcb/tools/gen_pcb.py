@@ -126,6 +126,9 @@ VIA_R, VIA_DRILL = 0.4, 0.4
 LAYERS = [pcbnew.F_Cu, pcbnew.B_Cu]
 SEATNETS = {"Net-(J2-Pin_1)", "Net-(J2-Pin_2)", "Net-(R3-Pad2)"}
 SEATX, SEATY = 30.6, 30.5
+# No copper under or past the end of the XIAO away from its USB socket, where
+# its chip antenna is: ground there detunes it.
+ANT = (26.0, 18.3, 50.0, 27.0)
 segs = [[], []]      # per layer: (x1, y1, x2, y2, halfwidth, net)
 vias = []            # (x, y, net)
 KEEP = []            # (x1, y1, x2, y2, net_allowed_prefixes)
@@ -159,6 +162,8 @@ def free_grid(netname, hw, layer):
             if x < edge or y < edge or x > BW - edge or y > BH - edge:
                 ok[i][j] = False; continue
             if not seat_net and x < SEATX + hw and y > SEATY - hw:
+                ok[i][j] = False; continue
+            if ANT[0] - hw < x < ANT[2] + hw and ANT[1] - hw < y < ANT[3] + hw:
                 ok[i][j] = False; continue
             for (x1, y1, x2, y2, r) in obs:
                 need = r + CLR + hw
@@ -286,9 +291,9 @@ if "--place-only" not in sys.argv:
         board.Add(v)
     print("segments:", len(segs[0]), "front,", len(segs[1]), "back; vias:", len(vias))
 
-# ---- ground pours, kept off the seat-port side ----
+# ---- ground pours, kept off the seat-port side and the antenna ----
 SEAT = (6.0, 31.0, 28.8, 53.3)
-def zone(layer, netname=None, rect=(0, 0, BW, BH), keepout=False):
+def zone(layer, netname=None, rect=(0, 0, BW, BH), keepout=None):
     z = pcbnew.ZONE(board); z.SetLayer(layer)
     o = z.Outline(); o.NewOutline()
     x1, y1, x2, y2 = rect
@@ -296,23 +301,25 @@ def zone(layer, netname=None, rect=(0, 0, BW, BH), keepout=False):
         o.Append(mm(OX + x), mm(OY + y))
     if keepout:
         z.SetIsRuleArea(True); z.SetLayerSet(pcbnew.LSET.AllCuMask())
-        z.SetDoNotAllowZoneFills(True); z.SetDoNotAllowTracks(False); z.SetDoNotAllowVias(False)
+        clear = keepout == "antenna"      # no tracks or vias there either
+        z.SetDoNotAllowZoneFills(True); z.SetDoNotAllowTracks(clear); z.SetDoNotAllowVias(clear)
         z.SetDoNotAllowPads(False); z.SetDoNotAllowFootprints(False)
-        z.SetZoneName("seat port isolation")
+        z.SetZoneName(keepout)
     else:
         z.SetNet(net(netname)); z.SetLocalClearance(mm(0.4)); z.SetMinThickness(mm(0.3))
         z.SetPadConnection(pcbnew.ZONE_CONNECTION_THERMAL)
         z.SetThermalReliefGap(mm(0.4)); z.SetThermalReliefSpokeWidth(mm(0.6))
         z.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
     board.Add(z); return z
-zone(pcbnew.F_Cu, keepout=True, rect=SEAT)
+zone(pcbnew.F_Cu, keepout="seat port isolation", rect=SEAT)
+zone(pcbnew.F_Cu, keepout="antenna", rect=ANT)
 zone(pcbnew.F_Cu, "GND"); zone(pcbnew.B_Cu, "GND")
 
 # ---- silkscreen ----
 silk("Toto Washlet", 44.3, 33.6, 1.2)
 silk("IR + flush", 44.3, 35.8, 1.2)
 silk("smart-home-bridges", 42.4, 44.6, 0.8)
-silk("rev 1", 42.4, 46.2, 0.8)
+silk("rev 2", 42.4, 46.2, 0.8)
 silk("5V IN", 43.5, 51.5, 1.0)
 silk("GND", 49.5, 48, 0.8, just="right"); silk("+5V", 61.6, 48, 0.8, just="left")
 silk("SEAT PORT", 15, 32.3, 1.0); silk("1+ FULL   1- HALF", 15, 34.2, 0.8)
