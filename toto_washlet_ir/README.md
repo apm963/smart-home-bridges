@@ -162,7 +162,7 @@ Home Assistant ties the device to the board's MAC address, so after a swap the e
 
 ### Zigbee
 
-`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. The two lid switches and the flush settings were used from Home Assistant; the two flush switches and the seat inputs have not been tried on Zigbee.
+`toto_washlet_ir_xiao_c6_zigbee.yaml` runs on the built board, joined through ZHA. All four switches and the flush settings work from Home Assistant, and so do the seat's own flush buttons.
 
 1. Install ESPHome as above. No `secrets.yaml` is needed.
 
