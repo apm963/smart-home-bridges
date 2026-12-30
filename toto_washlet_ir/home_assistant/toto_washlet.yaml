@@ -1,0 +1,133 @@
+# Home Assistant package: named buttons for the Washlet commands that have no
+# setting to keep, each sent through the board's Send Code number. Copy it to
+# config/packages/ and load that folder from configuration.yaml:
+#
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Change the entity ID in the script if the Send Code number has another one.
+# A code is rc_code_1, rc_code_2 and the command as four hex digits, from the
+# Remote codes table in the README. The wash buttons carry pressure 3 and wand
+# position 3: the first two digits set those.
+
+script:
+  toto_washlet_send:
+    alias: Toto Washlet Send
+    icon: mdi:remote
+    mode: queued
+    fields:
+      codes:
+        description: The frames to send, in order
+        example: "[0xAADA, 0x0000]"
+    sequence:
+      - repeat:
+          for_each: "{{ codes }}"
+          sequence:
+            - action: number.set_value
+              target:
+                entity_id: number.toto_washlet_send_code
+              data:
+                value: "{{ repeat.item }}"
+            - delay:
+                milliseconds: 1500
+
+template:
+  - button:
+      # Opens or closes it
+      - name: Toto Washlet Lid
+        unique_id: toto_washlet_lid
+        icon: mdi:toilet
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x000E]
+      # Opens or closes it
+      - name: Toto Washlet Seat
+        unique_id: toto_washlet_seat
+        icon: mdi:toilet
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x00F6]
+      - name: Toto Washlet Stop
+        unique_id: toto_washlet_stop
+        icon: mdi:stop
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0xAADA, 0x0000]
+      # Pressure 3, position 3
+      - name: Toto Washlet Rear Wash
+        unique_id: toto_washlet_rear_wash
+        icon: mdi:shower-head
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x2C80]
+      # Pressure 3, position 3
+      - name: Toto Washlet Rear Soft Wash
+        unique_id: toto_washlet_rear_soft_wash
+        icon: mdi:shower-head
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x2CA8]
+      # Pressure 3, position 3
+      - name: Toto Washlet Front Wash
+        unique_id: toto_washlet_front_wash
+        icon: mdi:shower-head
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x2C40]
+      # Pressure 3, position 3
+      - name: Toto Washlet Wide Front Wash
+        unique_id: toto_washlet_wide_front_wash
+        icon: mdi:shower-head
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x2C91]
+      - name: Toto Washlet Dry
+        unique_id: toto_washlet_dry
+        icon: mdi:hair-dryer
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x00C0]
+      - name: Toto Washlet Oscillate
+        unique_id: toto_washlet_oscillate
+        icon: mdi:arrow-left-right
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x0060, 0x0010]
+      - name: Toto Washlet Pulsate
+        unique_id: toto_washlet_pulsate
+        icon: mdi:pulse
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x00E0]
+      - name: Toto Washlet Power Deodorizer
+        unique_id: toto_washlet_power_deodorizer
+        icon: mdi:fan
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x007C]
+      - name: Toto Washlet Wand Clean
+        unique_id: toto_washlet_wand_clean
+        icon: mdi:spray-bottle
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x0011]
+      # The remote's Manual spray
+      - name: Toto Washlet Bowl Mist
+        unique_id: toto_washlet_bowl_mist
+        icon: mdi:spray
+        press:
+          - action: script.toto_washlet_send
+            data:
+              codes: [0x0059]

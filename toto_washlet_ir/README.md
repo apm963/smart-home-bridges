@@ -38,6 +38,8 @@ Infrared is one-way, so the board cannot ask the Washlet for its settings. The s
 
 Send Code covers everything else in [Remote codes](#remote-codes). Its value read as four hex digits is `rc_code_1`, `rc_code_2` and the two-digit command: `0x000E` (14) opens or closes the lid, and `0x2C80` (11392) is a rear wash at pressure 3 and position 3. A button that sends two frames, like Stop, takes two writes. Last Code packs what it hears the same way, so Home Assistant can react to any button on the remote.
 
+`home_assistant/toto_washlet.yaml` is a Home Assistant package that puts names on the commands with no setting to keep: a script that writes one or more codes to Send Code, and thirteen buttons that call it (lid, seat, Stop, the four washes, dry, oscillate, pulsate, power deodorizer, wand clean and bowl mist). The file says how to load it. It runs on the author's Home Assistant, where Stop was pressed and sent both its frames; the wash, dry and cleaning buttons were not pressed.
+
 The settings, Send Code and Last Code were tested on the Zigbee build. The Wi-Fi builds compile with them but have not been run since they were added.
 
 A full flush only has to knock the flapper open, so its hold is short. A half flush holds the flapper part way up, like a partial press of the handle, and lets water through for as long as it is held. The number entities are kept across reboots. With the default servo range, 1% of travel is about 2.4°.
@@ -269,6 +271,7 @@ To see signals that are not Toto frames, set `dump: all` on the receiver.
 - `wifi.yaml`: Wi-Fi, the ESPHome API and the flush buttons
 - `zigbee.yaml`: Zigbee, with switches in place of the buttons
 - `toto_codes.h`: the level values the temperature frames use
+- `home_assistant/toto_washlet.yaml`: a Home Assistant package with named buttons for the stateless commands
 - `secrets.example.yaml`: template for the gitignored `secrets.yaml`
 - `pcb/`: the KiCad project, with Gerbers ready to upload, a schematic PDF and a render of the board
 - `enclosure/`: the printable case, as OpenSCAD source and STL files
