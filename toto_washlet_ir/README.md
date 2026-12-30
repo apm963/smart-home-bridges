@@ -52,11 +52,13 @@ The LED peaks at roughly 100 mA. The 2N7000 is only guaranteed to switch fully a
 
 ## Circuit board
 
-`pcb/` holds a two-layer, through-hole board for the whole circuit, 72 × 54 mm, drawn in KiCad 10. It has not been made or built yet: it passes KiCad's electrical and design rule checks and matches the schematic, and nothing more has been proven.
+`pcb/` holds a two-layer, through-hole board for the whole circuit, 72 × 54 mm, drawn in KiCad 10. One has been built and is in use on an S7A: IR send and receive, the servo flush and both seat flush inputs all work on it. It was built with a XIAO ESP32-C6 soldered straight in, a 1N5817 in D1 and a 10 µF electrolytic in C3.
 
 The board takes a Seeed Studio XIAO ESP32-C3 in place of the dev board above, and runs from one 5 V, 3 A supply. The XIAO goes on two 1×7 sockets, or its own pin headers can be soldered straight into the board. Its USB socket sits flush with the top edge of the board, so a cable's plug clears the board either way. The XIAO ESP32-C6 and ESP32-S3 share the footprint.
 
-The IR LED lies flat and the receiver stands upright, both facing out of the left edge. `toto_washlet_ir_xiao_c3.yaml` is the config for a XIAO ESP32-C3 on this board, with the pins below. It compiles but has not been run on hardware. A C6 or S3 would need its own file with its board and pins.
+The IR LED lies flat and the receiver stands upright, both facing out of the left edge. `toto_washlet_ir_xiao_c3.yaml` and `toto_washlet_ir_xiao_c6.yaml` are the configs for a XIAO ESP32-C3 and ESP32-C6 on this board, with the pins below. The C6 one runs on the built board; the C3 one compiles but has not been run on hardware. An S3 would need its own file with its board and pins.
+
+The C6 uses its onboard antenna, which gave -70 to -79 dB at the toilet: enough to work, but it once took minutes to join after power-up. Its red LED is the battery charge light and goes out about 30 seconds after power-up with no battery, which is not a fault.
 
 | Function | XIAO pin | C3 | C6 | S3 |
 |---|---|---|---|---|
@@ -81,7 +83,7 @@ It differs from the hand-wired circuit in three places: a 1N5817 and 470 µF fee
 | R4 | 100 Ω, ¼ W |
 | C1 | 1000 µF 16 V electrolytic, 10 mm diameter, 5 mm pitch |
 | C2 | 470 µF 16 V electrolytic, 8 mm diameter, 3.5 mm pitch |
-| C3 | 10 µF leaded ceramic, 5 mm pitch |
+| C3 | 10 µF leaded ceramic, 5 mm pitch, or an electrolytic of 6.3 V or more with its positive leg in the pad nearer U4 (the footprint has no polarity mark) |
 | J1, J2 | 2-way 5.08 mm screw terminal, or wires soldered into the holes |
 | J3 | 1×3 2.54 mm pin header for the servo: GND, +5 V, signal |
 
@@ -120,13 +122,17 @@ The screws go in from underneath, through the base and the board's mounting hole
 
 5. In Home Assistant the device is discovered under Settings → Devices & services. It asks for the `api_key` from `secrets.yaml`.
 
-For a XIAO ESP32-C3 on the circuit board, use `toto_washlet_ir_xiao_c3.yaml` in the same commands. The first flash goes over the XIAO's USB-C port, which shows up as `/dev/cu.usbmodem` followed by a number (`ls /dev/cu.usbmodem*`):
+For a XIAO ESP32-C3 on the circuit board, use `toto_washlet_ir_xiao_c3.yaml` in the same commands, or `toto_washlet_ir_xiao_c6.yaml` for an ESP32-C6. The first flash goes over the XIAO's USB-C port, which shows up as `/dev/cu.usbmodem` followed by a number (`ls /dev/cu.usbmodem*`):
 
 ```sh
 esphome run toto_washlet_ir_xiao_c3.yaml --device /dev/cu.usbmodem101
 ```
 
-Both configs build the same device, `toto-washlet-ir`, with the same entities, so a XIAO board takes the place of the dev board in Home Assistant and the two should not be powered at the same time.
+All the configs build the same device, `toto-washlet-ir`, with the same entities, so a XIAO board takes the place of the dev board in Home Assistant and the two should not be powered at the same time.
+
+If a new XIAO's port drops off a few seconds after it is plugged in, hold BOOT while plugging it in and flash it then.
+
+Home Assistant ties the device to the board's MAC address, so after a swap the entities stay unavailable until the device is reconfigured: under Settings → Devices & services → ESPHome, reconfigure it with the same host name and choose to migrate to the new hardware, which keeps the entities. The flush positions, hold times and cooldown are stored on the board, so a new one starts from the defaults and they have to be set again.
 
 ## Learning more codes
 
@@ -138,7 +144,7 @@ Received Toto data: rc_code_1=0x0, rc_code_2=0x0, command=0x9C
 
 Add a button with `remote_transmitter.transmit_toto` and that command. The remote sends each frame three times, and so does ESPHome by default.
 
-Stop was captured once and sent three different frames in a row (`rc_code_1=0xA, rc_code_2=0xA, command=0xDA`, then `command=0x00`, then `command=0xCE`). Which of them is needed has not been worked out, and it has not been replayed.
+Stop sends three different frames in a row (`rc_code_1=0xA, rc_code_2=0xA, command=0xDA`, then `command=0x00`, then `command=0xCE`), seen in two separate captures. Which of them is needed has not been worked out, and it has not been replayed.
 
 To see signals that are not Toto frames, set `dump: all` on the receiver.
 
@@ -146,7 +152,8 @@ To see signals that are not Toto frames, set `dump: all` on the receiver.
 
 - `toto_washlet_ir.yaml`: the ESPHome config for the ESP32-WROOM dev board
 - `toto_washlet_ir_xiao_c3.yaml`: the same for a XIAO ESP32-C3 on the circuit board; compiles, not yet run on hardware
-- `common.yaml`: everything the two share; each of them only sets the board and its pins
+- `toto_washlet_ir_xiao_c6.yaml`: the same for a XIAO ESP32-C6; runs on the built board
+- `common.yaml`: everything they share; each of them only sets the board and its pins
 - `secrets.example.yaml`: template for the gitignored `secrets.yaml`
 - `pcb/`: the KiCad project, with Gerbers ready to upload, a schematic PDF and a render of the board
 - `enclosure/`: the printable case, as OpenSCAD source and STL files
