@@ -1,0 +1,96 @@
+# Home Assistant package: phone alerts for the fermenter. Copy it to
+# config/packages/ and load that folder from configuration.yaml:
+#
+#   homeassistant:
+#     packages: !include_dir_named packages
+#
+# Change the entity IDs and the notify action to your own.
+# The temperature limits are what the probe reads, in the unit Home Assistant
+# shows it in. Here the probe reads about 3 °F under the wall of the fermenter,
+# so 59 and 65 keep the wall between 62 and 68 °F.
+
+automation:
+  - id: fermenter_failsafe_tripped
+    alias: Fermenter failsafe tripped
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.garage_fermenter_failsafe_tripped
+        to: "on"
+        for: "00:01:00"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter failsafe tripped
+          message: No valid probe reading. The fridge is held off and the beer will warm.
+
+  - id: fermenter_failsafe_cleared
+    alias: Fermenter failsafe cleared
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.garage_fermenter_failsafe_tripped
+        from: "on"
+        to: "off"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter failsafe cleared
+          message: "The probe is reading again: {{ states('sensor.garage_fermenter_beer_temp') }} °F."
+
+  - id: fermenter_too_warm
+    alias: Fermenter too warm
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.garage_fermenter_beer_temp
+        above: 65
+        for: "00:15:00"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter too warm
+          message: "The probe has read above 65 °F for 15 minutes: {{ states('sensor.garage_fermenter_beer_temp') }} °F."
+
+  - id: fermenter_too_cold
+    alias: Fermenter too cold
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.garage_fermenter_beer_temp
+        below: 59
+        for: "00:30:00"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter too cold
+          message: "The probe has read below 59 °F for 30 minutes: {{ states('sensor.garage_fermenter_beer_temp') }} °F."
+
+  # ZHA keeps no time of the last report on an entity whose value did not
+  # change, and takes two hours to call a mains device unavailable. A reading
+  # that has not moved at all for 90 minutes is the sign that reports stopped.
+  - id: fermenter_no_report
+    alias: Fermenter not reporting
+    triggers:
+      - trigger: state
+        entity_id: sensor.garage_fermenter_beer_temp
+        to: ~
+        for: "01:30:00"
+      - trigger: state
+        entity_id: sensor.garage_fermenter_beer_temp
+        to: unavailable
+        for: "00:01:00"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter not reporting
+          message: No new temperature from the fermenter. Check its power and the status light.
+
+  - id: fermenter_fridge_running_long
+    alias: Fermenter fridge running too long
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.garage_fermenter_fridge_running
+        to: "on"
+        for: "02:00:00"
+    actions:
+      - action: notify.mobile_app_adam_s_phone
+        data:
+          title: Fermenter fridge running too long
+          message: "The fridge has run for 2 hours. Probe: {{ states('sensor.garage_fermenter_beer_temp') }} °F. Check the door."

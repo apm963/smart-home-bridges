@@ -12,7 +12,13 @@ Tested on the bench (ESPHome 2026.11.0, joined through ZHA), with the spare prob
 - With the probe data wire pulled the failsafe trips in about 2 minutes, and it clears on the first good reading after the wire goes back.
 - All four status light colours.
 
-Not yet observed: the board in the garage on the real fridge and fermenter, its link quality there, accuracy against another thermometer, the loop running with the coordinator off, and the 10-minute wait after a normal compressor stop.
+Then in the garage on the real fridge:
+
+- It rejoined Zigbee after the move without pairing again, at LQI 88 to 92 and RSSI -77 dBm.
+- A lowered setpoint started the fridge, which then ran its 3-minute minimum to the second.
+- The probe reads about 3 °F under the stick-on thermometer on the same wall. Which one is right is not settled, so the setpoint is lowered to suit the warmer one.
+
+Not yet observed: the loop running with the coordinator off, the 10-minute wait after a normal compressor stop, and any of the Home Assistant alerts firing for real.
 
 The board is an ESP32-C6FH8 with 8 MB of flash, whatever the schematic says.
 
@@ -67,3 +73,9 @@ esphome run fermentation_chamber.yaml --device /dev/cu.usbmodemXXXX
 ```
 
 There are no credentials. Updates and logs go over USB only. An unpaired board looks for a network for about a minute after power-up and then every 10 minutes, so turn on "add device" in ZHA or Zigbee2MQTT and then power-cycle it.
+
+## Home Assistant alerts
+
+`home_assistant/fermenter.yaml` is a Home Assistant package with six phone alerts: failsafe tripped and cleared, too warm, too cold, not reporting, and fridge running for 2 hours. Its header says how to load it and what to change.
+
+ZHA records no report time for a value that did not change, so the once-a-minute report cannot be used as a heartbeat there. "Not reporting" fires when the temperature has not moved at all for 90 minutes.
