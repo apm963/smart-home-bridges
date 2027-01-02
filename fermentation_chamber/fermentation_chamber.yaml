@@ -1,0 +1,235 @@
+# Waveshare ESP32-C6-Zero. Cooling-only fermentation controller on Zigbee: the
+# control loop is all on the board and runs with no network at all.
+
+# GPIO1 and GPIO2 are through-hole pins on this board, and neither strapping
+# pins (4, 5, 8, 9, 15) nor USB (12, 13). GPIO6 and GPIO7 are pads underneath.
+# GPIO8 is the board's RGB LED and GPIO9 its BOOT button.
+substitutions:
+  probe_pin: GPIO1
+  relay_pin: GPIO2
+
+esphome:
+  name: fermenter
+  friendly_name: Fermenter
+  # The saved setpoint goes to the thermostat once everything is set up.
+  on_boot:
+    priority: -100
+    then:
+      - climate.control:
+          id: fermenter
+          target_temperature: !lambda "return id(setpoint).state;"
+
+esp32:
+  board: esp32-c6-devkitm-1
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+logger:
+
+# There is no ESPHome API on Zigbee: updates and logs go over USB, and the
+# board joins Home Assistant through ZHA or Zigbee2MQTT. An end device.
+#
+# Each entity has a fixed endpoint, so adding to the list never moves the
+# others: 1 Beer Temp, 2 Fridge Air Temp, 3 Setpoint, 4 Fridge Running,
+# 5 Failsafe Tripped, 6 Heater Running. A change to the list still needs the
+# device removed and paired again.
+# "report: force" makes the board send each change itself, not only the ones
+# the coordinator asked to be told about.
+zigbee:
+
+# DS18B20 probes, with a 4.7k pull-up from data to 3.3V.
+one_wire:
+  - platform: gpio
+    pin: ${probe_pin}
+
+globals:
+  - id: bad_reads
+    type: int
+    restore_value: no
+    initial_value: "0"
+  - id: failsafe_tripped
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
+sensor:
+  # With one probe on the wire no address is needed. A second probe needs an
+  # address on each: the log lists them at start-up.
+  - platform: dallas_temp
+    id: beer_temp
+    name: Beer Temp
+    update_interval: 30s
+    cluster: device_class
+    endpoint: 1
+    report: force
+  # Kept for a second probe in the fridge air. Reports nothing until then.
+  - platform: template
+    id: fridge_air_temp
+    name: Fridge Air Temp
+    device_class: temperature
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    cluster: device_class
+    endpoint: 2
+    report: force
+
+number:
+  - platform: template
+    id: setpoint
+    name: Setpoint
+    icon: mdi:thermometer
+    device_class: temperature
+    unit_of_measurement: "°C"
+    min_value: 10
+    max_value: 25
+    step: 0.1
+    initial_value: 18.5
+    restore_value: true
+    optimistic: true
+    endpoint: 3
+    report: force
+    set_action:
+      - climate.control:
+          id: fermenter
+          target_temperature: !lambda "return x;"
+
+# The IoT Relay's input. Not on Zigbee, so Home Assistant cannot get around
+# the compressor timers.
+switch:
+  - platform: gpio
+    id: fridge
+    pin: ${relay_pin}
+    restore_mode: ALWAYS_OFF
+
+binary_sensor:
+  - platform: template
+    id: fridge_running
+    name: Fridge Running
+    endpoint: 4
+    report: force
+    lambda: "return id(fridge).state;"
+  - platform: template
+    name: Failsafe Tripped
+    device_class: problem
+    endpoint: 5
+    report: force
+    lambda: "return id(failsafe_tripped);"
+  # Kept for a heater output. Always off until then.
+  - platform: template
+    name: Heater Running
+    endpoint: 6
+    report: force
+    lambda: "return false;"
+
+# Fridge on above setpoint + 0.5, off below setpoint - 0.5. The compressor
+# stays off for 10 minutes after it stops and after a reset, and runs for at
+# least 3. It starts from the preset at every boot, so a reset during a
+# failsafe cannot leave it switched off.
+climate:
+  - platform: thermostat
+    id: fermenter
+    sensor: beer_temp
+    startup_delay: true
+    on_boot_restore_from: default_preset
+    min_cooling_off_time: 600s
+    min_cooling_run_time: 180s
+    min_idle_time: 60s
+    cool_deadband: 0.5 °C
+    cool_overrun: 0.5 °C
+    cool_action:
+      - switch.turn_on: fridge
+    idle_action:
+      - switch.turn_off: fridge
+    default_preset: Ale
+    preset:
+      - name: Ale
+        default_target_temperature_high: 18.5 °C
+        mode: COOL
+    visual:
+      min_temperature: 10 °C
+      max_temperature: 25 °C
+      temperature_step: 0.1 °C
+
+# A change is reported as it happens, but one made while the link is down, or a
+# value that a reset put back to its default, would leave Home Assistant showing
+# the old state. So everything is sent again every minute, which also gives
+# Home Assistant a heartbeat to alert on.
+interval:
+  - interval: 60s
+    then:
+      - zigbee.report:
+
+# Failsafe: four readings in a row (2 minutes) that are missing or outside
+# 0 to 40 °C turn the fridge off. One good reading puts it back to cooling.
+  - interval: 30s
+    then:
+      - lambda: |-
+          float t = id(beer_temp).state;
+          bool bad = isnan(t) || t < 0.0f || t > 40.0f;
+          if (bad) {
+            if (id(bad_reads) < 100) id(bad_reads)++;
+          } else {
+            id(bad_reads) = 0;
+          }
+      - if:
+          condition:
+            lambda: "return id(bad_reads) >= 4 && !id(failsafe_tripped);"
+          then:
+            - globals.set:
+                id: failsafe_tripped
+                value: "true"
+            - climate.control:
+                id: fermenter
+                mode: "OFF"
+            - switch.turn_off: fridge
+      - if:
+          condition:
+            lambda: "return id(bad_reads) == 0 && id(failsafe_tripped);"
+          then:
+            - globals.set:
+                id: failsafe_tripped
+                value: "false"
+            - climate.control:
+                id: fermenter
+                mode: COOL
+
+  # Status light: green fridge on, yellow fridge off and in range, blue wants
+  # to cool but the compressor timer is holding it off, blinking red failsafe.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static int shown = -1;
+          static bool blink = false;
+          float t = id(beer_temp).state;
+          int state = id(failsafe_tripped) ? 3
+                    : id(fridge).state ? 0
+                    : t > id(fermenter).target_temperature + 0.5f ? 2 : 1;
+          blink = !blink;
+          if (state == 3 && !blink) {
+            id(status_led).turn_off().perform();
+            shown = -1;
+            return;
+          }
+          if (state == shown) return;
+          shown = state;
+          const float colors[4][3] = {{0, 1, 0}, {1, 0.6, 0}, {0, 0, 1}, {1, 0, 0}};
+          auto call = id(status_led).turn_on();
+          call.set_brightness(0.2);
+          call.set_rgb(colors[state][0], colors[state][1], colors[state][2]);
+          call.perform();
+
+# The board's own RGB LED. GPIO8 is a strapping pin, which the LED is wired to
+# from the factory.
+light:
+  - platform: esp32_rmt_led_strip
+    id: status_led
+    pin:
+      number: GPIO8
+      ignore_strapping_warning: true
+    num_leds: 1
+    chipset: WS2812
+    rgb_order: RGB
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF

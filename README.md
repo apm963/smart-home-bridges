@@ -11,6 +11,7 @@ Small, self-contained bridges between a smart home and things that do not speak 
 | [`lamparray_bridge/`](lamparray_bridge/) | Waveshare ESP32-S3-Zero | USB HID LampArray for Windows Dynamic Lighting, bridging its lamps to WLED strips and MQTT |
 | [`toto_washlet_ir/`](toto_washlet_ir/) | XIAO ESP32-C6 on its own circuit board, or an ESP32-WROOM-32D dev board | ESPHome infrared remote and flush servo for a Toto Washlet S7A, with buttons in Home Assistant |
 | [`usb_power_switch/`](usb_power_switch/) | Waveshare ESP32-S3-Zero | ESPHome switches that cut USB power to a microphone and speakers, isolated through optocouplers |
+| [`fermentation_chamber/`](fermentation_chamber/) | Waveshare ESP32-C6-Zero | ESPHome Zigbee thermostat that cools a fermenting beer by switching a fridge, with a probe failsafe |
 | [`mac_media_bridge/`](mac_media_bridge/) | none (runs on a Mac) | Python agent exposing the Mac's Now Playing state, play/pause and a sleep button to Home Assistant over MQTT |
 
 ## Tooling
